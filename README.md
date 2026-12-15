@@ -2,7 +2,7 @@
 
 *Ask anything about your documents. Every answer is cited to the page.*
 
-> **Work in progress.** This is the baseline: a hybrid RAG pipeline over a few sample text files. The plan, which covers 20 RAG research papers, page-level citations, local Ollama models and a measured evaluation, is in [PRD.md](PRD.md).
+> **Work in progress.** This is the baseline: a hybrid RAG pipeline over a few sample text files. The plan, which covers 20 RAG research papers, page-level citations, local Ollama models and a measured evaluation, is in [docs/PRD.md](docs/PRD.md).
 
 PaperTrail is a Retrieval-Augmented Generation (RAG) project in Node.js.
 

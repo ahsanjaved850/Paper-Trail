@@ -1,0 +1,507 @@
+# PaperTrail system design
+
+*Ask anything about your documents. Every answer is cited to the page.*
+
+This document describes how PaperTrail is built: its components, the data that flows between them, the contracts at each boundary, and the reasons behind the main choices. The requirements, delivery steps and acceptance checks live in [PRD.md](PRD.md); progress and measured numbers live in [STATUS.md](STATUS.md). Where this document and the PRD disagree, the PRD wins and this file should be fixed.
+
+**Status:** target design as of 2026-12-15. Most of it is not built yet. §13 maps today's code to the target.
+
+---
+
+## 1. What the system does
+
+PaperTrail answers natural-language questions about a fixed corpus of 20 arXiv papers on retrieval-augmented generation. For each question it:
+
+1. finds the passages most likely to contain the answer (hybrid dense + sparse search, then a cross-encoder reranker);
+2. asks a local LLM to answer **only** from those passages, citing each claim as `[n]`;
+3. returns the answer with citations that resolve to paper, section and page, or the exact refusal sentence `I don't know based on the provided papers.`
+
+An evaluation harness measures every retrieval change against a frozen golden question set, so each component's contribution is a number, not a claim.
+
+**Design goals, in priority order:**
+
+| Goal | What it means for the design |
+|---|---|
+| Grounded and citable | Every chunk carries paper, section, page span and character offsets. Citations are validated against the context the model actually saw. |
+| Measurable | One `ask()` pipeline is shared by the CLI, the API and the eval, so what is measured is what is served. Every run records its full config. |
+| Near-zero cost | One paid call type (OpenAI embeddings), funnelled through a single ledgered function with a spend guard and a cache. Everything else is local or free tier. |
+| Runs on one laptop | Apple M4, 16 GB unified memory. At most one LLM in memory at a time. |
+| Swappable parts | Embedding, LLM and reranker sit behind small interfaces chosen by config. |
+
+**Non-goals:** multi-user features, auth, chat history, OCR or figure understanding, hosted RAG frameworks (LangChain, LlamaIndex, RAGFlow), live deployment.
+
+---
+
+## 2. Deployment view
+
+Everything runs on the owner's laptop except the vector database and the embedding API.
+
+```mermaid
+flowchart LR
+  subgraph Laptop["Laptop: Apple M4, 16 GB"]
+    UI[Browser UI<br/>public/] -->|HTTP| API[Fastify API<br/>127.0.0.1:3000]
+    CLI[CLI scripts<br/>ask, index, eval] --> PIPE
+    API --> PIPE[pipeline.ask]
+    PIPE --> RR[Reranker<br/>transformers.js, in-process]
+    PIPE -->|HTTP| OLL[Ollama server<br/>127.0.0.1:11434]
+    PIPE --> CACHE[(.cache/<br/>embed, gen, judge,<br/>rerank, spend.jsonl)]
+    DATA[(data/<br/>manifest, PDFs, text,<br/>golden set)] --> PIPE
+    PIPE --> RES[(results/)]
+  end
+  PIPE -->|HTTPS, paid| OAI[OpenAI Embeddings API<br/>text-embedding-3-small]
+  PIPE -->|HTTPS| QD[(Qdrant Cloud<br/>free tier)]
+  DL[scripts/download-papers.js] -->|HTTPS, 1 req per 3.5 s+| ARX[export.arxiv.org]
+  DL --> DATA
+```
+
+| Component | Where it runs | Notes |
+|---|---|---|
+| Node app (pipeline, CLI, API) | Laptop, Node v26, ESM | Plain JS type-checked by `tsc --noEmit` |
+| Ollama | Laptop, v0.40.22 | Answer model `qwen3.5:9b-q4_K_M`, judge `gemma4:12b-it-qat` |
+| Reranker | Laptop, in the Node process | `Xenova/bge-reranker-base` (q8, 279 MB), loaded lazily |
+| Vector DB | Qdrant Cloud, free tier, server v1.20.3 | 1 GB RAM, 0.5 vCPU, 4 GB disk. Suspended after 1 week idle. |
+| Embeddings | OpenAI API | The only paid dependency |
+| Corpus source | arXiv | Pinned versions, downloaded once, never committed |
+
+---
+
+## 3. Components
+
+The code lives in `src/papertrail/`, grouped by concern. Arrows point from caller to callee.
+
+```mermaid
+flowchart TB
+  subgraph Entry["Entry points"]
+    IDX[index.js]
+    ASK[query.js / npm run ask]
+    SRV[server/app.js]
+    EV[eval/run.js]
+  end
+  subgraph Core["Core"]
+    PL[pipeline.js: ask]
+    CTX[buildContext.js]
+    CIT[citations.js]
+    PR[prompts/*.v1.js]
+  end
+  subgraph Ingest["ingest/"]
+    MAN[manifest.js] --> LP[loadPdf.js] --> CL[cleanPdfText.js] --> CH[chunkPaper.js]
+    NT[normalizeText.js]
+  end
+  PC[prepareChunks.js]
+  subgraph Retrieval["retrieval/"]
+    DN[dense.js]
+    BM[bm25Memory.js]
+    SE[sparseEncoder.js]
+    HY[hybrid.js]
+    RF[rrf.js]
+    RW[rewrite.js]
+  end
+  subgraph Providers["providers/"]
+    EP[embedding/openai.js]
+    LP2[llm/ollama.js]
+    RP[rerank/transformers.js]
+  end
+  subgraph Cross["Cross-cutting"]
+    CFG[config.js]
+    ENV[env.js + clients.js]
+    CA[cache.js]
+    SG[spendGuard.js]
+  end
+  ST[store/qdrantStore.js]
+
+  IDX --> Ingest --> PC
+  IDX --> SG --> EP
+  IDX --> SE
+  IDX --> ST
+  ASK --> PL
+  SRV --> PL
+  EV --> PL
+  PL --> Retrieval
+  PL --> RP
+  PL --> CTX --> PR
+  PL --> LP2
+  PL --> CIT
+  DN --> EP
+  HY --> ST
+  DN --> ST
+  EP --> CA
+  LP2 --> CA
+  RP --> CA
+  CL --> NT
+  CH --> NT
+```
+
+| Layer | Responsibility | Key rule |
+|---|---|---|
+| **Ingest** | Turn pinned PDFs into clean, page-mapped text, then into section-aware chunks | One `normalizeText()` for cleaning, chunk offsets and golden-evidence matching |
+| **prepareChunks** | Build the single chunk list every retriever and the eval read | Never chunk differently for one retriever |
+| **Store** | Own the Qdrant collection: create, validate, delete-by-paper, upsert | Refuse to write into a collection whose config doesn't match |
+| **Retrieval** | Produce a ranked list of 20 candidates for a question | Every config returns 20 for metrics; only the top 5 go to the LLM |
+| **Providers** | Wrap external models behind small interfaces | Pipeline code imports interfaces and factories, never SDKs |
+| **Core** | Orchestrate one question end to end; build the prompt; validate citations | One `ask()` for CLI, API and eval |
+| **Eval** | Resolve gold evidence, score retrieval and answers, write reports | Numbers in the README come only from generated files |
+| **Cross-cutting** | Config, env, cache, spend control, logging | Every tunable value lives in `config.js`; env and clients are created lazily |
+
+---
+
+## 4. Data model
+
+### 4.1 Paper (manifest record)
+
+`data/papers.manifest.json`, committed (arXiv metadata is CC0).
+
+```json
+{ "id": "2005.11401", "version": "v4", "shortName": "RAG",
+  "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+  "firstAuthor": "Patrick Lewis", "year": 2020, "license": "arXiv non-exclusive",
+  "absUrl": "https://arxiv.org/abs/2005.11401", "pdfUrl": "https://export.arxiv.org/pdf/2005.11401v4",
+  "sha256": "…", "pages": 19 }
+```
+
+`paperId` = arXiv id plus version (`2005.11401v4`). Versions are pinned because several papers have been revised and an unpinned download would move gold evidence.
+
+### 4.2 Chunk
+
+The unit of retrieval, citation and evaluation.
+
+| Field | Example | Purpose |
+|---|---|---|
+| `chunkId` | UUID from `sha256(paperId + "\|" + chunkerVersion + "\|" + text)` | Deterministic point id; content-addressed, so a changed chunk gets a new id |
+| `paperId`, `arxivId`, `title`, `year` | `2310.11511v1`, … | Filtering, display, arXiv link |
+| `section` | `3 Self-RAG › 3.2 Training` | Citation, and part of `searchText` |
+| `pageStart`, `pageEnd` | `5`, `6` | Page-level citation |
+| `charStart`, `charEnd` | offsets into the paper's normalised full text | Gold-evidence overlap (§4.4) and exact source lookup |
+| `text` | chunk text, no prefix | Shown to the user and the LLM |
+| `searchText` | `"<Title> — <Section>: <text>"` | What gets embedded and BM25/sparse-encoded (not stored separately) |
+| `chunkerVersion` | `section_v1` | Part of the id and the collection name |
+
+Chunk size: 150–1,500 characters (to be re-tuned for papers). Expected ~800–900 chunks for the corpus, with references dropped and appendices kept.
+
+### 4.3 Qdrant collection
+
+One collection per (embedding model, chunker, retrieval mode):
+
+```
+rag_papers__<modelSlug>_<dim>__<chunkerId>__<dense|hybrid>
+e.g. rag_papers__te3s_1536__section_v1__hybrid
+```
+
+| Item | Value |
+|---|---|
+| Named vector `dense` | 1536-d, cosine |
+| Named sparse vector `sparse` | Client-side BM25-TF values, `modifier: "idf"` (hybrid collections only) |
+| Payload | The chunk fields above, minus `searchText` |
+| Payload indexes | `paperId` (keyword), `year` (integer) |
+| Collection metadata | Embedding model, dim, chunker version, checked on every reuse |
+
+Size: ~900 × 1536 × 4 B ≈ 5.5 MB of vectors per collection, plus payload. Budget: at most 6 collections and under 200 MB in total, well inside the free tier. `scripts/qdrant-cleanup.js` deletes experiment collections.
+
+### 4.4 Golden question
+
+`data/eval/golden.v1.json`, committed. Gold evidence is stored as **verbatim quotes (10–40 words)**, not chunk ids. At eval time each quote is resolved to a character span in the normalised paper text, and each retrieved chunk gets a graded relevance from its overlap with that span (2 if it covers ≥ 90%, 1 if ≥ 30% or ≥ 80 chars, else 0). This keeps one golden file valid across chunkers. Full schema: PRD §8.1.
+
+### 4.5 Answer and trace
+
+```json
+{ "answer": "Self-RAG trains the LM to emit a Retrieve token … [1][3]",
+  "citations": [{ "n": 1, "chunkId": "…", "paperId": "2310.11511v1", "title": "Self-RAG …",
+                  "section": "3.1 …", "pageStart": 4, "pageEnd": 4, "score": 0.91,
+                  "absUrl": "https://arxiv.org/abs/2310.11511" }],
+  "refused": false,
+  "trace": { "traceId": "…", "config": "R3", "configHash": "…",
+             "timings_ms": { "embed": 0, "retrieve": 0, "rerank": 0, "rewrite": 0,
+                             "llm_prefill": 0, "llm_gen": 0, "total": 0 },
+             "tokens": { "prompt": 0, "output": 0, "embed_query": 0 },
+             "retrieval": { "candidates": 20, "final": 5, "top_scores": [], "llm_called": true },
+             "models": { "chat": "qwen3.5:9b-q4_K_M", "embed": "text-embedding-3-small",
+                         "rerank": "Xenova/bge-reranker-base:q8" } } }
+```
+
+---
+
+## 5. Indexing flow
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant CLI as npm run index
+  participant ING as ingest/*
+  participant PC as prepareChunks
+  participant SG as spendGuard
+  participant EP as EmbeddingProvider
+  participant C as .cache/embed
+  participant ST as qdrantStore
+  participant Q as Qdrant Cloud
+
+  CLI->>ING: manifest → loadPdf (per page) → cleanPdfText → chunkPaper
+  ING-->>PC: chunks with section, pages, char offsets
+  PC-->>CLI: chunk list (text + searchText + payload)
+  CLI->>C: look up each searchText
+  CLI->>SG: count tokens of cache misses, estimate $
+  alt estimate > EMBED_MAX_USD and no --yes, or --dry-run
+    SG-->>CLI: print tokens and $, exit (no API call)
+  end
+  CLI->>EP: embed(misses) in batches (≤ 2048 inputs, ≤ 250k tokens)
+  EP->>C: store vectors
+  EP->>SG: append call to spend.jsonl
+  CLI->>ST: ensureCollection (create, or validate config)
+  loop each paper
+    ST->>Q: delete points where paperId = X
+    ST->>Q: upsert points in batches of ≤ 256 (dense + sparse)
+  end
+  CLI-->>CLI: report chunks, points, tokens, $ (second run: $0.00)
+```
+
+**Idempotency.** Chunk ids are content hashes, embeddings are cached by `(provider, model, dim, normalised text)`, and each paper's old points are deleted before its new ones are written. Running `index` twice gives the same ids and point count, and the second run makes zero embedding calls. Switching from a dense to a hybrid collection costs $0 because the vectors come from the cache.
+
+**PDF cleaning** (PRD §7.5): NFKC (expands ligatures), drop the arXiv side stamp, page numbers and repeated running headers, de-hyphenate line breaks, join soft line breaks, cut everything from the last `References` heading to the start of the appendices, and keep a char → page map so every chunk knows its page span.
+
+---
+
+## 6. Query flow
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as CLI / API
+  participant P as pipeline.ask
+  participant O as Ollama
+  participant E as EmbeddingProvider
+  participant Q as Qdrant
+  participant R as Reranker
+
+  U->>P: question, config
+  P->>O: health() (server up, model pulled)
+  alt Ollama down
+    P-->>U: error "Ollama not reachable at …" (before any retrieval)
+  end
+  opt R4 only
+    P->>O: 3 query rewrites
+  end
+  P->>E: embed(question) (cached, ledgered)
+  P->>Q: query: prefetch dense 20 (score_threshold) + sparse 20, fuse with RRF
+  Q-->>P: 20 candidates
+  P->>R: score(question, 20 passages)
+  R-->>P: reranked 20
+  alt top score < RERANK_MIN_SCORE (or no candidate passed thresholds)
+    P-->>U: refusal sentence, llm_called: false
+  else
+    P->>P: buildContext: top 5 as [1]..[5] (Title, §Section, p. X)
+    P->>O: generate (system prompt, JSON schema, temp 0, seed)
+    O-->>P: {answer, citations}
+    P->>P: validate JSON (1 retry), strip out-of-range [n], map n → chunk
+    P-->>U: answer, citations, trace
+  end
+```
+
+### 6.1 Retrieval configurations
+
+Each row changes one thing relative to the row it builds on, so the eval can attribute gains.
+
+| ID | Pipeline | Where fusion happens |
+|---|---|---|
+| R0 | Dense only (Qdrant cosine, top 20) | — |
+| R1m | In-memory BM25 only (top 20) | — |
+| R1q | Qdrant sparse vectors only | — |
+| **R2** (baseline) | Dense 20 + in-memory BM25 20 → RRF k=60 | App side |
+| R2n | Dense 20 + Qdrant sparse 20 → RRF | Qdrant Query API (one round trip) |
+| R3 | R2n → bge-reranker-base | Qdrant, then reranker |
+| R4 (SHOULD) | R3 with 3 LLM query rewrites, RRF over them | App side over Qdrant results |
+
+R2 is the reference for every comparison. The default served config becomes the best measured one after Step 2.
+
+### 6.2 Why these choices
+
+- **Hybrid search.** Dense embeddings handle paraphrase; sparse handles exact terms such as model names, dataset names and numbers, which research papers are full of. RRF fuses by rank, so the two score scales never need calibrating against each other.
+- **Client-side sparse vectors.** The same tokenizer and stemmer as the existing BM25, terms hashed with `fnv1a32` into sorted unique indices, and `modifier: "idf"` so Qdrant applies IDF at query time. It is deterministic, testable offline, and doesn't depend on the cluster's version supporting server-side BM25.
+- **Reranker over the top 20.** A cross-encoder reads question and passage together, which is more accurate than comparing embeddings, but too slow for the whole corpus (~1.5 s for 20 passages measured on this M4). Recall@20 is therefore the reranker's ceiling, and the eval reports it.
+- **Thresholds and refusal.** RRF scores are rank-based and useless as thresholds, so refusal is decided on raw scores: the dense cosine threshold and BM25 minimum (R2), or the reranker score (R3). If nothing passes, the system refuses without calling the LLM, which is faster and removes one way to hallucinate. All thresholds are tuned on the dev split only.
+
+### 6.3 Generation contract
+
+- **Context.** The top 5 chunks, numbered `[1]`–`[5]`, each labelled `(Title, §Section, p. X)` and delimited as data. The system prompt tells the model to treat paper text as data, not instructions.
+- **Output.** JSON `{answer, citations: [n…]}` enforced by a zod schema passed to Ollama's `format`, then parsed and validated; one retry on invalid JSON.
+- **Rules.** Answer only from the context, cite every claim inline as `[n]`, otherwise return exactly `I don't know based on the provided papers.`
+- **Settings.** `temperature 0`, `seed 42`, `num_ctx 8192`, `num_predict 512`, `think: false`. A warning fires if `prompt_eval_count ≥ num_ctx` (silent truncation).
+- **Citation validation.** Any `[n]` outside 1..5 is stripped and counted. Each valid `n` maps to the chunk's paper, section, page and arXiv URL. Links are built from the validated `paperId` only.
+- **Versioning.** Prompts live in `prompts/answer.v1.js` and `prompts/judge.v1.js`; the version string is part of every cache key and results file.
+
+---
+
+## 7. Evaluation flow
+
+```mermaid
+flowchart LR
+  G[golden.v1.json] --> V[validateGolden<br/>schema, quotes resolve,<br/>absent_terms not in corpus]
+  V --> RET[Phase: retrieve<br/>all configs, 20 ranked chunks each]
+  RET --> RM[retrieval metrics<br/>hit@k, evidence recall@k,<br/>MRR@10, nDCG@10, paper hit@5]
+  RET --> GEN[Phase: generate<br/>answer model only, R2 and R3]
+  GEN --> DET[deterministic checks<br/>citation validity, refusals]
+  GEN --> JDG[Phase: judge<br/>judge model only]
+  JDG --> JM[faithfulness, correctness]
+  RM --> REP[report.js]
+  DET --> REP
+  JM --> REP
+  REP --> OUT[results/runId/<br/>summary.json, results.md,<br/>per_question.jsonl]
+```
+
+| Design point | Choice |
+|---|---|
+| Splits | 40 questions (32 answerable, 8 unanswerable): dev 10 for tuning, test 30 frozen for reporting |
+| Retrieval metrics | Macro-averaged over answerable test questions (`n_ret`); evidence recall@k is primary because it compares fairly across chunk sizes |
+| Generation metrics | Over all test questions (`n_gen`), including refusals |
+| Judge | `gemma4:12b-it-qat`: a different model family from the generator (less self-preference) and larger than it. Two calls per answer: claims vs context (faithfulness), key facts vs reference (correctness). Binary or enumerated labels, no 1–10 scores. |
+| Judge failures | Invalid JSON after one retry → `judge_error`, excluded from that metric and counted. Never scored as 0. |
+| Statistics | Paired bootstrap (10,000 resamples) for each delta against R2. "Improved" only if the 95% CI excludes 0. |
+| Phases | Generate, then unload the model, then judge, so only one LLM is in memory at a time |
+| Caching | A warm re-run of the whole eval takes under 2 min and costs $0.00 |
+
+Full metric definitions and judge rules: PRD §14.
+
+---
+
+## 8. Interfaces
+
+```js
+/** @typedef {{
+ *   id: string, model: string, dim: number, maxInputTokens: number,
+ *   embed(texts: string[], ctx: {caller: string}): Promise<number[][]>,  // cached, ledgered
+ *   estimateCost(texts: string[]): {tokens: number, usd: number}         // throws on unknown model
+ * }} EmbeddingProvider */
+
+/** @typedef {{
+ *   health(): Promise<void>,                                              // throws if down or model missing
+ *   generate(req: {system: string, messages: object[], format?: object, options?: object}):
+ *     Promise<{text: string, usage: {prompt: number, output: number}, timings: object}>
+ * }} LLMProvider */
+
+/** @typedef {{
+ *   id: string,
+ *   score(query: string, passages: string[]): Promise<number[]>
+ * }} Reranker */
+
+/** ask(question: string, config?: string) →
+ *   Promise<{answer: string, citations: Citation[], refused: boolean, trace: Trace}> */
+```
+
+HTTP API (Step 3):
+
+| Route | Purpose |
+|---|---|
+| `POST /api/ask` `{question, config?}` | Runs `ask()`. Question 1–1,000 chars; unknown config → 400. Body capped at 10 KB. |
+| `GET /api/chunks/:id` | Chunk text and metadata, for the citation side panel |
+| `GET /healthz` | `{ollama, qdrant, model, collection}` |
+
+---
+
+## 9. Storage and caching
+
+| Store | Contents | Committed? |
+|---|---|---|
+| `data/papers.manifest.json` | Paper metadata | Yes |
+| `data/eval/golden.v1.json` | Golden set (short quotes only) | Yes |
+| `data/pdfs/`, `data/text/`, `data/chunks/` | PDFs, extracted text, chunk dumps | **No** (licensing) |
+| `results/<date>-<configHash>/` | `summary.json`, `results.md`, `per_question.jsonl` (chunk ids, not text) | Yes |
+| `.cache/` | JSONL caches per kind, `spend.jsonl`, Hugging Face models | No |
+| Qdrant Cloud | Vectors and chunk payloads | Private cluster |
+
+Cache keys are the sha256 of a canonical JSON of everything that affects the output:
+
+| Kind | Key inputs |
+|---|---|
+| embed | provider, model, dim, normalised text |
+| gen / rewrite | model digest, full rendered prompt, options, prompt version |
+| judge | judge digest, judge prompt version, schema hash, question, context, answer, reference |
+| rerank | model id and revision, query, chunk text |
+
+Entries store the originally measured latency. Reported latencies come from a separate pass that bypasses the LLM cache.
+
+---
+
+## 10. Cost control
+
+All paid calls go through `EmbeddingProvider.embed()`. There is no other path to a paid API.
+
+- **Ledger.** Every call (indexing and query embeddings) appends `{time, caller, model, tokens, usd}` to `.cache/spend.jsonl`. `npm run spend` prints the total.
+- **Guard.** `index` counts uncached tokens first and prints the estimate. Above `EMBED_MAX_USD` ($0.25) it aborts unless `--yes` is passed. `--dry-run` never calls the API.
+- **Unknown models.** A model missing from `EMBED_PRICE_PER_1M_USD` is refused, never estimated as $0.
+- **Expected spend.** A full index is ~401k tokens ≈ $0.008. The day's budget is ≤ $0.10, with a hard stop at $1.00.
+
+---
+
+## 11. Resource budget (16 GB laptop)
+
+| Item | Memory | Measured speed |
+|---|---|---|
+| `qwen3.5:9b-q4_K_M` (answers) | 6.6 GB on disk | 18.29 tok/s, memory pressure green |
+| `gemma4:12b-it-qat` (judge) | 7.2 GB on disk | 13.45 tok/s, memory pressure briefly yellow |
+| `bge-reranker-base` q8 | 279 MB | 1.47 s for 20 passages |
+
+Rules that follow from this:
+
+- Never load both LLMs at once: `OLLAMA_MAX_LOADED_MODELS=1`, `keep_alive: 0` between eval phases.
+- The reranker loads lazily, only for configs that use it.
+- Close Chrome and other heavy apps during generation and judge runs.
+- If memory pressure stays yellow during the first real judge run (8k context uses more memory than the speed test did), the judge falls back to `gemma4:e4b-it-qat` (6.1 GB), and the README says so.
+
+**Latency budget per question (best config, warm models):** query embedding plus Qdrant round trip under 1.5 s, reranker ~1.5 s, generation of ~150 tokens ≈ 8 s plus prefill of ~2.2k prompt tokens (not yet measured). Target: p95 under 30 s end to end; refusals without an LLM call under 2 s.
+
+---
+
+## 12. Reliability, observability, security
+
+**Failure handling**
+
+| Failure | Behaviour |
+|---|---|
+| Ollama down or model not pulled | `ask()` fails fast with `Ollama not reachable at <host>` before any retrieval or paid call |
+| Missing API key | Detected only when an embedding call is about to happen; BM25 and the eval's offline parts run without `.env` |
+| Collection config mismatch | Indexer refuses to write and names the mismatch |
+| Embedding API errors | SDK retries (2). A failing paper is reported, indexing continues, exit code 1 |
+| Qdrant upsert error | Batches of ≤ 256, retried once |
+| LLM timeout | 120 s per call; that eval item fails with an error and is excluded and counted |
+| Invalid LLM JSON | One retry, then an error (generation) or `judge_error` (judge) |
+
+**Observability.** Each query produces one trace (§4.5) with per-stage milliseconds, token counts, top scores, whether the LLM was called, the config and its hash, and model tags. The API logs it as one structured pino JSON line; question text is logged only when `LOG_QUESTIONS` allows it.
+
+**Security.**
+- Secrets come only from `.env`, are validated without being printed, and never reach the browser or the logs (key-like strings are redacted).
+- The API binds to `127.0.0.1`; CORS is off.
+- The UI inserts all model and chunk text with `textContent`, never `innerHTML`.
+- Retrieved text goes into the prompt as delimited data.
+- CI uses no secrets and no network models.
+
+---
+
+## 13. Current state vs target
+
+The code today is the hybrid RAG baseline over 4 Wikipedia biographies. The PRD steps move it to this design.
+
+| Area | Today (`src/papertrail/`) | Target | Step |
+|---|---|---|---|
+| Corpus | 4 `.txt` bios, hard-coded in `config.js` | 20 pinned arXiv PDFs from a manifest | 1 |
+| Ingest | `loadDocument` → `cleanText` (Wikipedia rules) → `chunkingDoc` | `ingest/`: unpdf per page, PDF cleaning, paper chunker with pages and offsets | 1 |
+| Chunk ids | sha256 of `filePath` + index | sha256 of `paperId` + chunker version + text; delete-by-paper before upsert | 1 |
+| Citations | File path + "paragraph N" | Paper, section, page; validated `[n]` | 1 |
+| Answer model | OpenAI Responses API (`gpt-6-luna`, paid) | Ollama `qwen3.5:9b-q4_K_M` behind `LLMProvider` | 1 |
+| Embeddings | `createEmbeddings.js`, batches of 100, no ledger | `EmbeddingProvider` with token count, cache, ledger, spend guard | 1 |
+| Retrieval | Dense (Qdrant) + in-memory BM25 → app-side RRF → top 5 | Configs R0–R4; native Qdrant hybrid + reranker as the default | 1–2 |
+| Collection | One unnamed dense vector, `papertrail` | Named `dense` + `sparse` vectors, validated, versioned name | 1–2 |
+| Eval | `bm25Eval.js`: 12 questions, BM25 only | Golden set, retrieval and judged answer metrics, bootstrap CIs, ablation table | 1–2 |
+| Interface | `npm run query` with a hard-coded question | `npm run ask`, Fastify API, browser UI | 1, 3 |
+| Tests and CI | None | vitest (≥ 40 tests, offline), GitHub Actions | 3 |
+
+Rules that already hold and must keep holding: one `prepareChunks()` feeds every retriever; `searchText` carries the title–section prefix; paths come from `import.meta.url`; env and clients are lazy; constants live in `config.js`.
+
+---
+
+## 14. Open design questions
+
+| Question | Default | Decide by |
+|---|---|---|
+| Fixed 20-paper demo, or PDF upload in the UI? | Fixed corpus (upload is out of scope today) | Owner |
+| Chunk size limits for papers | Start at 150 / 1,500 chars, re-tune from `ingest:stats` | Step 1 |
+| `text-embedding-3-small` vs `-large` | `-small`; `-large` only as stretch row E1 | Before Step 2 |
+| Public demo corpus (licensing) | Snippets with arXiv links, restricted to the CC BY / CC0 subset | Before deployment |
+
+The full list, with alternatives, is in PRD §12.

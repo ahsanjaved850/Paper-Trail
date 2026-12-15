@@ -4,3 +4,17 @@
 node_modules/
 dist/
 .DS_Store
+
+# Claude Code local settings (machine-specific)
+.claude/settings.local.json
+
+# Paper corpus: never committed (licensing, PRD §7.4). Only data/papers.manifest.json and data/eval/ are.
+data/pdfs/
+data/text/
+data/chunks/
+
+# Embedding/LLM/rerank caches, spend ledger, Hugging Face models
+.cache/
+
+# Scratch output from eval runs (results/<runId>/ itself is committed)
+results/**/tmp

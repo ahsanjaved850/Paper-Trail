@@ -2,7 +2,7 @@
 
 *Ask anything about your documents. Every answer is cited to the page.*
 
-PaperTrail is a portfolio RAG project: hybrid retrieval with citations, backed by measured evaluation. The full plan is in [PRD.md](PRD.md). This file covers how to work in the repo and what has been done so far. **Last updated: 2026-12-15.**
+PaperTrail is a portfolio RAG project: hybrid retrieval with citations, backed by measured evaluation. The full plan is in [docs/PRD.md](docs/PRD.md). This file covers how to work in the repo and what has been done so far. **Last updated: 2026-12-15.**
 
 ## Hard rules
 
@@ -29,7 +29,7 @@ npm run query       # PAID + network: ask the example question in src/papertrail
 
 - Node v26, ESM (`"type": "module"`), plain JavaScript type-checked by TypeScript 7 (`tsconfig.json`: `noEmit`, `strict: false`).
 - `openai` 7.x for embeddings (and, for now, answers), `@qdrant/js-client-rest` 1.20 on Qdrant Cloud's free tier, `dotenv`.
-- Machine: Apple M4, 16 GB. Ollama is **not installed yet**, and neither is Docker (it isn't needed).
+- Machine: Apple M4, 16 GB. Ollama 0.40.22 installed, with `qwen3.5:9b-q4_K_M` and `gemma4:12b-it-qat` pulled (speeds in [docs/STATUS.md](docs/STATUS.md)). Docker is not installed (it isn't needed).
 
 ## Layout
 
@@ -45,7 +45,9 @@ src/papertrail/         the pipeline (renamed from src/basic-rag/ on 2026-12-15)
   eval/bm25Eval.js      local BM25 eval
 src/docs/*.txt          4 Wikipedia bios: the temporary corpus, to be replaced by 20 RAG papers
 src/qdrant_demo/*.ts    old, unrelated demo (PRD Q8: delete or move it)
-PRD.md                  the plan: requirements, steps, acceptance checks
+docs/PRD.md             the plan: requirements, steps, acceptance checks
+docs/STATUS.md          per-step log: done, not done, known issues, measured model speeds
+docs/SYSTEM_DESIGN.md   target architecture: components, data model, flows, interfaces, budgets
 ```
 
 ## How the pipeline works (rules to keep)
@@ -67,7 +69,8 @@ PRD.md                  the plan: requirements, steps, acceptance checks
    - **Robustness and config:** central `config.js`, lazy env and clients, embedding batching, per-file error handling with a non-zero exit code, cached BM25 index, paths independent of the current folder.
    - **Retrieval quality:** text cleaning, section-aware chunking, stemming, BM25 min score, the `eval:bm25` script. BM25 hit@1 went from 6/12 to 7/12 and hit@5 from 9/12 to 11/12. Off-topic questions mostly return nothing now. Chunks went from 301 to 270.
 2. **PRD.md written** (2026-12-15), with research on the stack, the papers and the evaluation method, then reviewed and revised. CV bullet templates were removed at the owner's request.
-3. **Named PaperTrail.** GitHub repo `ahsanjaved850/Paper-Trail`, first commit `a6472fb`. Local folder renamed to `~/Desktop/Paper-Trail`. Code folder, npm name and Qdrant collection all renamed to `papertrail`, and `.DS_Store` added to `.gitignore`. The renames are **not committed yet**.
+3. **Named PaperTrail.** GitHub repo `ahsanjaved850/Paper-Trail`. Local folder renamed to `~/Desktop/Paper-Trail`. Code folder, npm name and Qdrant collection all renamed to `papertrail`, and `.DS_Store` added to `.gitignore`.
+4. **Commits on `main`:** `a6472fb` "Initial commit: hybrid RAG baseline and PRD", then `7d15fa5` "Rename project to PaperTrail and add CLAUDE.md" (the renames above). Working tree clean; no tags yet.
 
 **Never verified:** the dense retrieval path, indexing, Qdrant writes and LLM answers have not run since the changes, because those calls are paid. The Qdrant collection doesn't exist yet (`testData` was deleted, and `papertrail` will be created on the first index).
 
@@ -76,9 +79,9 @@ PRD.md                  the plan: requirements, steps, acceptance checks
 | Area | Decision |
 |---|---|
 | Embeddings | OpenAI `text-embedding-3-small`, 1536-d (Q3, whether to use `-large`, is still open) |
-| Answer model | Ollama `qwen3.5:9b-q4_K_M`; fallback `qwen3.5:4b-q4_K_M` if it runs under about 12 tok/s (pending the Step 0.3 measurement) |
-| Judge model | Ollama `gemma4:e4b-it-qat`, a different model family from the generator; `gemma4:12b-it-qat` if a stronger judge is needed |
-| Vector DB | Qdrant Cloud free tier, existing cluster (confirmed active) |
+| Answer model | Ollama `qwen3.5:9b-q4_K_M`, `think: false`. Measured 18.29 tok/s, memory pressure green (Q1 settled) |
+| Judge model | Ollama `gemma4:12b-it-qat`: a different family from the generator and larger than it. Measured 13.45 tok/s, memory pressure briefly yellow (Q2 settled). Fallback `gemma4:e4b-it-qat` if pressure stays yellow during the first Step 1 judge run |
+| Vector DB | Qdrant Cloud free tier, existing cluster (confirmed active), server v1.20.3: native RRF with `k`, weighted RRF and server-side BM25 all available |
 | Corpus | 20 arXiv papers about RAG (listed in PRD §7.2); PDFs stay out of git |
 | Out of scope | RAGFlow, a TypeScript migration, deployment, demo video, blog |
 | Delivery | 4 steps (PRD §9). About 12–13 h in total, so Steps 3–4 may carry over to the next day |
@@ -87,11 +90,8 @@ PRD.md                  the plan: requirements, steps, acceptance checks
 
 ## Next steps
 
-- **Step 0 (owner):** Qdrant cluster active ✅, OpenAI credit ✅, GitHub repo ✅, first commit ✅. Still to do:
-  - install Ollama and `ollama pull` the two models (~13 GB);
-  - measure their speed (0.3);
-  - add `.gitignore` entries for `data/` and `.cache/` (0.6);
-  - `git tag step-0`.
+- **Step 0 (owner):** Qdrant cluster active ✅, OpenAI credit ✅, GitHub repo ✅, commits ✅, Ollama and both models ✅, speeds measured ✅, `.gitignore` ✅, Qdrant server v1.20.3 ✅ (Q1/Q2 settled; see [docs/STATUS.md](docs/STATUS.md)). Still to do:
+  - commit the Step 0 changes and `git tag step-0` (when the owner says so).
 - **Step 1:** Ollama answers, the PDF dataset, a golden test set, the full baseline eval (PRD §9, Step 1).
 - **Steps 2–4:** retrieval upgrades and ablation table → API and UI → presentation.
 
