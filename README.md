@@ -2,19 +2,45 @@
 
 *Ask anything about your documents. Every answer is cited to the page.*
 
-> **Work in progress.** This is the baseline: a hybrid RAG pipeline over a few sample text files. The plan, which covers 20 RAG research papers, page-level citations, local Ollama models and a measured evaluation, is in [docs/PRD.md](docs/PRD.md).
+PaperTrail is a Retrieval-Augmented Generation (RAG) project in Node.js. It answers questions about 20 research papers on RAG, cites the exact paper and page behind every claim, and says "I don't know" when the papers don't contain the answer. Retrieval and answer quality are measured against a hand-checked test set, not judged by eye.
 
-PaperTrail is a Retrieval-Augmented Generation (RAG) project in Node.js.
+> **Work in progress.** The paper ingestion, chunking, local LLM and evaluation building blocks are done and tested. Wiring them into one pipeline (indexing the papers, hybrid search over them, cited answers) is the next step. Until then, `npm run index` and `npm run ask` still run the original baseline over 4 sample text files. The full plan is in [docs/PRD.md](docs/PRD.md); progress is logged in [docs/STATUS.md](docs/STATUS.md).
 
-The current version answers a question about a few text files in `src/docs/` by:
+## Design in brief
 
-1. finding relevant paragraphs two ways: **dense** search (OpenAI embeddings stored in Qdrant) and **BM25** keyword search,
-2. merging the two result lists with **Reciprocal Rank Fusion (RRF)**,
-3. sending the top paragraphs to an OpenAI model (Responses API), which answers and cites its sources.
+- **Corpus:** 20 arXiv papers about RAG and retrieval (RAG, REALM, DPR, ColBERTv2, Self-RAG, RAPTOR, GraphRAG and more), pinned to exact versions. 384 pages, about 278k tokens of cleaned text.
+- **Chunking (`section_v1`):** PDF text is cleaned (running headers, page numbers, arXiv stamps and the reference list removed; words broken across lines re-joined), then split into paragraphs of 150–1,500 characters. Each chunk knows its section heading, its page span and its exact character offsets, so a citation can point to the page. The corpus gives 1,091 chunks.
+- **Retrieval:** hybrid search, combining dense vectors (OpenAI `text-embedding-3-small` in Qdrant) and BM25 keyword search, merged with Reciprocal Rank Fusion (k = 60).
+- **Answers:** a local model through Ollama (`qwen3.5:9b`), constrained to JSON. It may only use the retrieved passages and must cite them as `[n]`; any citation that doesn't point to a retrieved passage is stripped and counted.
+- **Evaluation:** 40 golden questions (32 answerable, 8 deliberately unanswerable) with verbatim evidence quotes. Retrieval metrics: hit@k, evidence recall@k, MRR@10, nDCG@10. Answer metrics: citation validity, correct and false refusals, plus faithfulness and correctness scored by a local judge model from a different family (`gemma4:12b`). A judge failure is recorded as an error, never as a score of 0.
+- **Cost:** embeddings are the only paid API. Embedding the whole corpus is estimated at about **$0.006**. A spend guard logs every call, caps each indexing run at $0.25 and stops all paid calls after $1.00 in a day. Answers and judging run locally for free.
+
+The target architecture is in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).
+
+## Progress
+
+| Step | What | State |
+|---|---|---|
+| 0 | Tools and models installed, speeds measured, design docs | ✅ Done |
+| 1 | Paper dataset, PDF ingestion and chunking, local LLM, eval metrics and judge | ✅ Building blocks done and tested |
+| 1 | Pipeline integration over the papers, golden test set, first baseline eval | Next |
+| 2 | Retrieval upgrades (reranker and others), with an ablation table | Planned |
+| 3 | API and web UI | Planned |
+| 4 | Write-up and presentation | Planned |
+
+Step 1 runs as waves of parallel tasks, each verified before the next starts: see [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md).
 
 ## Setup
 
-You need Node.js, an OpenAI API key and a Qdrant cluster (Qdrant Cloud's free tier is enough).
+You need:
+
+- **Node.js 26** or later.
+- **Ollama** with two models (about 14 GB on disk; tested on an Apple M4 with 16 GB of memory):
+  ```bash
+  ollama pull qwen3.5:9b-q4_K_M    # answers
+  ollama pull gemma4:12b-it-qat    # evaluation judge
+  ```
+- **An OpenAI API key** (embeddings only) and **a Qdrant cluster** (Qdrant Cloud's free tier is enough).
 
 ```bash
 npm install
@@ -27,67 +53,75 @@ Then fill in `.env`:
 OPENAI_API_KEY=...
 QDRANT_URL=...
 QDRANT_API_KEY=...
+# Optional. Default: http://127.0.0.1:11434
+OLLAMA_HOST=
 ```
 
-`.env` is always read from the project root. If a variable is missing or blank, the scripts stop with one error that names every missing variable.
+`.env` is always read from the project root. Keys are checked only when a command needs them: the offline commands below run without any.
 
-## Usage
+## Commands
 
-Document paths and `.env` are resolved from the source files, not the current folder, so these work from any folder inside the project (and `node /path/to/src/papertrail/query.js` works from anywhere):
+Paths are resolved from the source files, not the current folder, so these work from anywhere inside the project.
+
+**Data (offline after the download)**
 
 ```bash
-npm run index      # clean and chunk the docs, embed them, store them in Qdrant
-npm run query      # ask the example question in src/papertrail/query.js
-npm run eval:bm25  # local BM25 retrieval check: no API keys, no network
+npm run data:download   # download the 20 pinned PDFs from arXiv into data/pdfs/ (about 1.5 min; re-runs make 0 requests)
+npm run ingest:stats    # PDFs -> cleaned text in data/text/, per-paper chunk stats and the embedding cost estimate
 ```
 
-You only need to re-run `npm run index` when the documents or the chunk preparation (cleaning, chunking, titles) change. To ask something else, edit the `query` string in `src/papertrail/query.js`.
+The PDFs and the extracted text are not committed, because the papers' licences don't all allow redistribution. `data/papers.manifest.json` lists every paper with its version and SHA-256, so the download is checked and reproducible. The downloader waits at least 3.5 s between requests, as arXiv asks.
 
-## Pipeline
+**Checks (offline, free)**
 
-All code lives in `src/papertrail/`.
+```bash
+npm test                # unit tests (vitest), no network
+RUN_INTEGRATION=1 npx vitest run test/ollama.test.js test/judge.test.js   # also call the local Ollama models
+npm run typecheck       # TypeScript checks the plain JavaScript (JSDoc types)
+npm run eval:bm25       # BM25 retrieval check on the 4 sample files
+npm run eval:validate   # validate the golden test set (--schema-only, --min-reviewed 40)
+npm run spend           # total paid API spend from the ledger
+```
 
-**Indexing** (`index.js`)
+**Pipeline (paid, network)**
 
-- `config.js`: list of documents (with a `title` each) to index, plus models, collection name, chunking and retrieval settings
-- `env.js`: load `.env` from the project root and check the required variables
-- `clients.js`: the shared OpenAI and Qdrant clients
-- `loadDocument.js`: read a file
-- `prepareChunks.js`: the one place a document becomes chunks (used by indexing **and** BM25): `cleanText` -> `chunkingDoc` -> title/section prefix
-- `cleanText.js`: remove Wikipedia clutter
-- `chunkingDoc.js`: split into chunks and tag each with its section heading
-- `createEmbeddings.js`: turn chunks into vectors with OpenAI
-- `storeEmbedding.js`: create the Qdrant collection if needed and upsert the vectors
+```bash
+npm run index           # embed the documents and store them in Qdrant
+npm run ask             # ask the example question in src/papertrail/query.js
+```
 
-**Querying** (`query.js`)
+Until the integration step lands, these two run the original baseline over the 4 sample files in `src/docs/`, and `ask` still answers with an OpenAI model, which is a paid call. After the integration step they will index the papers and answer with the local model.
 
-- `createEmbeddings.js` + `retrieveChunks.js`: dense search in Qdrant (top 20, cosine score at least 0.25)
-- `tokenizeText.js` + `retrieveBM25.js`: BM25 keyword search over the same chunks (top 20, score above `BM25_MIN_SCORE`)
-- `rrf.js`: fuse both result lists with Reciprocal Rank Fusion and keep the top 5
-- `buildContext.js`: format the chunks with file path, paragraph number, title and section
-- `generateResponse.js`: ask the model to answer from that context only
+## Project layout
 
-## Chunk preparation
+```
+src/papertrail/
+  config.js                every constant: paths, models, prices, chunking, retrieval and eval settings
+  env.js, clients.js       per-provider key checks and lazy OpenAI / Qdrant clients
+  types.js                 shared data shapes (JSDoc)
+  ingest/                  manifest loader, PDF loading, text cleaning, normaliser, paper chunking
+  providers/embedding/     OpenAI embeddings with token counting, batching and a disk cache
+  providers/llm/           Ollama provider: JSON output, timeouts, one retry on invalid JSON
+  prompts/                 versioned answer and judge prompts
+  spendGuard.js, cache.js  spend ledger and caps; generic JSONL cache
+  buildContext.js, citations.js   numbered context for the model; citation parsing and checking
+  eval/                    golden-set schema and validation, retrieval metrics, judge, generation metrics
+  prepareChunks.js         the one place documents become chunks, for both retrievers
+  (baseline)               loadDocument, cleanText, chunkingDoc, createEmbeddings, storeEmbedding,
+                           retrieveChunks, retrieveBM25, rrf, generateResponse, query, index
+scripts/                   download-papers, ingest-stats, spend
+data/papers.manifest.json  the 20 papers (+ 3 reserves): pinned versions and checksums
+test/                      unit tests
+docs/                      PRD, system design, Step 1 plan, status log
+```
 
-Indexing and BM25 both call `prepareChunks(doc, text)`, so dense and keyword search always see identical chunks (same text, same `paragraphIndex`). RRF depends on that to match results. Change chunking only there, never in one retriever.
+## Rules the code keeps
 
-1. **Cleaning** (`cleanText.js`): removes citation markers (`[94]`, `[a]`, `[citation needed]`), maintenance banners ("This section may be unbalanced ..."), "Main article:" / "See also:" lines, video and Wikidata leftovers, embedded-tweet boilerplate and pronunciation guides. Quote edits such as `believe[s]` are kept.
-2. **Chunking** (`chunkingDoc.js`): paragraphs are split on blank lines. Heading lines ("Personal life", "2011–2015: Commercial expansion") stop being chunks of their own and become the `section` of the text below them. Image captions ("Statham in 2007") are dropped. Chunks longer than `MAX_CHUNK_CHARS` (1500) are split at line or sentence ends, and chunks shorter than `MIN_CHUNK_CHARS` (150) are merged into a neighbour from the same section. The thresholds are in `config.js`.
-3. **Context prefix**: the text that is embedded and BM25-indexed starts with the document title and section, e.g. `Jason Statham — Personal life: He holds a black belt in karate.` That way chunks that never name their subject can still be found. The Qdrant payload stores the clean text plus `filePath`, `paragraphIndex`, `section` and `title`.
-4. **Stemming** (`tokenizeText.js`, BM25 only): a small suffix-stripping stemmer maps "studied"/"studies"/"study" to one token, and "companies"/"company" to another. It is applied the same way to chunks and queries.
+- **One chunk list for both retrievers.** Dense search and BM25 are fed by the same `prepareChunks()`, so Reciprocal Rank Fusion can match their results. Chunking never differs between the two.
+- **Deterministic ids.** A paper chunk's id is a hash of the paper, the chunker version and the text, so re-indexing overwrites points instead of duplicating them, and each collection name records the embedding model and chunker.
+- **Paper text is data, not instructions.** The answer prompt tells the model to ignore instructions found inside the papers, and a paper's own reference markers (`[12]`) are rewritten as `(ref. 12)` so they can't pass for citations.
+- **Nothing paid by accident.** Every embedding call goes through the cache and the spend guard; a model without a known price is refused.
 
-## Evaluating BM25
+## The baseline (until the integration step)
 
-`npm run eval:bm25` runs about a dozen questions with a known answer document and phrase (`src/papertrail/eval/bm25Eval.js`). It reports hit@1 and hit@5, plus how many results some off-topic questions still get. It only reads the local files, so run it after changing cleaning, chunking, the tokenizer or `BM25_MIN_SCORE`. Dense retrieval isn't covered because it needs OpenAI and Qdrant.
-
-## Re-indexing
-
-**Vectors are stored in the Qdrant collection `papertrail`** (`COLLECTION_NAME` in `src/papertrail/config.js`). `npm run index` creates it if it doesn't exist. Re-run `npm run index` whenever cleaning, chunking or the title/section prefix changes: those change the chunks and the number of chunks per file, and point ids depend on the chunk position, so old points would otherwise stay around with outdated text and stop matching their BM25 counterparts in RRF. If the number of chunks shrinks, delete the collection first so no stale points remain.
-
-Each chunk gets a deterministic id (based on its file path and position), so running `npm run index` again overwrites the existing points instead of duplicating them.
-
-Documents are identified by their project-relative path (e.g. `src/docs/altman.txt`), which is stored as `filePath` and used in citations.
-
-Older versions of this project wrote to a collection named `testData`. If you still have it, you can delete it in Qdrant: nothing reads from it anymore.
-
-`npm run index` keeps going if one file fails, prints which files failed at the end, and exits with code 1. Re-running it is safe.
+The original version, still behind `npm run index` and `npm run ask`, works on 4 Wikipedia biographies in `src/docs/`. It cleans the text, splits it into section-labelled chunks, embeds them into the Qdrant collection `papertrail`, and answers by fusing dense and BM25 results with RRF and sending the top 5 to the model. `npm run eval:bm25` checks its keyword search on 12 questions: hit@1 7/12, hit@5 11/12. The integration step replaces this with the paper pipeline; the rules above carry over unchanged.
