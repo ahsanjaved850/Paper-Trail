@@ -1,0 +1,23 @@
+{
+  "name": "rag-pipeline",
+  "version": "1.0.0",
+  "description": "learning rag",
+  "license": "ISC",
+  "author": "ahsan",
+  "type": "module",
+  "scripts": {
+    "index": "node src/basic-rag/index.js",
+    "query": "node src/basic-rag/query.js",
+    "eval:bm25": "node src/basic-rag/eval/bm25Eval.js",
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "@qdrant/js-client-rest": "^1.20.0",
+    "dotenv": "^18.0.10",
+    "openai": "^7.74.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
+}
