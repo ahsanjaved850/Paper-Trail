@@ -27,9 +27,12 @@ import {fileURLToPath} from "node:url";
 import {parseArgs} from "node:util";
 import {
     ARXIV_API_URL,
+    DOWNLOAD_BACKOFF_BASE_MS,
     DOWNLOAD_JITTER_MS,
     DOWNLOAD_MAX_RETRIES,
+    DOWNLOAD_MAX_RETRY_AFTER_MS,
     DOWNLOAD_MIN_DELAY_MS,
+    DOWNLOAD_TIMEOUT_MS,
     DOWNLOAD_USER_AGENT,
     MANIFEST_PATH,
     PDF_DIR,
@@ -40,13 +43,10 @@ import {loadManifest, loadPapers, paperId, pdfPathFor, writeManifest} from "../s
 /** @typedef {import("../src/papertrail/types.js").Paper} Paper */
 /** @typedef {import("../src/papertrail/ingest/manifest.js").Manifest} Manifest */
 
-// TODO(owner): these three belong in config.js (Step 1 rule 5); A1 does not own that file, so they live here for now.
-/** Per-request timeout. A 40-page PDF is a few MB; 60 s is generous on a slow connection. */
-const REQUEST_TIMEOUT_MS = 60_000;
-/** If arXiv asks us to wait longer than this (Retry-After), give up on that paper instead of blocking the run. */
-const MAX_RETRY_AFTER_MS = 300_000;
-/** Backoff before retry n (1-based) is BACKOFF_BASE_MS * 2^(n-1): 7 s, 14 s, 28 s with the defaults. */
-const BACKOFF_BASE_MS = 2 * DOWNLOAD_MIN_DELAY_MS;
+// Local names for the config values used below.
+const REQUEST_TIMEOUT_MS = DOWNLOAD_TIMEOUT_MS;
+const MAX_RETRY_AFTER_MS = DOWNLOAD_MAX_RETRY_AFTER_MS;
+const BACKOFF_BASE_MS = DOWNLOAD_BACKOFF_BASE_MS;
 
 const PDF_MAGIC = "%PDF-";
 

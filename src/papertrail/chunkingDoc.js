@@ -169,7 +169,7 @@ function hardSplit(sentence, maxChars) {
  * @param {number} maxChars
  * @returns {Chunk[]}
  */
-function mergeSmallChunks(chunks, minChars, maxChars) {
+export function mergeSmallChunks(chunks, minChars, maxChars) {
     const pending = chunks.map((chunk) => ({ ...chunk }));
     /** @type {Chunk[]} */
     const out = [];

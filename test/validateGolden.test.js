@@ -170,6 +170,23 @@ describe("validateGolden", () => {
         expect(result).toMatchObject({ok: false, stats: null});
         expect(result.errors).toEqual(["q003.evidence: an unanswerable question must have no evidence"]);
     });
+
+    it("minReviewed: passes at or under the reviewed count, fails above it naming the unreviewed ids", () => {
+        expect(validateGolden({data: goldenFixture(), schemaOnly: true, minReviewed: 2}).ok).toBe(true);
+        const result = validateGolden({data: goldenFixture(), schemaOnly: true, minReviewed: 3, fileLabel: "golden.json"});
+        expect(result.ok).toBe(false);
+        expect(result.errors).toEqual([
+            "only 2/3 questions are reviewed; at least 3 must be. Approve the rest (set reviewed: true) in golden.json. Not yet reviewed: q002",
+        ]);
+        expect(result.stats?.reviewed).toBe(2);
+    });
+
+    it("minReviewed is checked in full mode too", () => {
+        const result = validateGolden({data: goldenFixture(), papers: PAPERS, minReviewed: 40});
+        expect(result.ok).toBe(false);
+        expect(result.errors).toHaveLength(1);
+        expect(result.errors[0]).toMatch(/^only 2\/3 questions are reviewed; at least 40 must be/);
+    });
 });
 
 describe("CLI (npm run eval:validate)", () => {
@@ -233,8 +250,19 @@ describe("CLI (npm run eval:validate)", () => {
         expect(main(["--file", goldenPath, "--manifest", manifestPath, "--text-dir", emptyDir])).toBe(1);
     });
 
+    it("--min-reviewed: exits 0 at the reviewed count, 1 above it", () => {
+        expect(main(["--schema-only", "--file", goldenPath, "--min-reviewed", "2"])).toBe(0);
+        const errorSpy = vi.mocked(console.error);
+        errorSpy.mockClear();
+        expect(main(["--schema-only", "--file", goldenPath, "--min-reviewed", "40"])).toBe(1);
+        expect(errorSpy.mock.calls.flat().join("\n")).toContain("only 2/3 questions are reviewed; at least 40 must be");
+    });
+
     it("refuses unknown arguments and missing values", () => {
         expect(() => main(["--bogus"])).toThrow(/Unknown argument "--bogus"/);
         expect(() => main(["--file"])).toThrow(/--file needs a value/);
+        expect(() => main(["--min-reviewed"])).toThrow(/--min-reviewed needs a whole number/);
+        expect(() => main(["--min-reviewed", "-1"])).toThrow(/--min-reviewed needs a whole number/);
+        expect(() => main(["--min-reviewed", "abc"])).toThrow(/--min-reviewed needs a whole number/);
     });
 });

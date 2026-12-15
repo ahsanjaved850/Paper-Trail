@@ -28,7 +28,7 @@ export {};
  * @property {string} absUrl - https://arxiv.org/abs/<id> (unversioned: what users click).
  * @property {string} pdfUrl - https://export.arxiv.org/pdf/<id><version> (pinned: what we download).
  * @property {string | null} sha256 - Hex digest of the PDF; null until the first verified download fills it.
- * @property {number} pages
+ * @property {number | null} pages - Page count; null only for a reserve paper not yet downloaded.
  * @property {boolean} [reserve] - true for the 3 reserve papers, which are not indexed unless swapped in.
  */
 
@@ -130,6 +130,10 @@ export {};
  *   One vector per input, same order. `caller` (e.g. "index", "query", "eval") is written to the ledger.
  * @property {(texts: string[]) => CostEstimate} estimateCost
  *   Counts tokens of the texts (no cache lookup, no API call). Throws for a model without a price.
+ * @property {(texts: string[]) => string[]} uncached
+ *   The (normalised) texts not yet in the cache: what embed() would pay for. Index estimates cost on these.
+ * @property {(text: string) => number} countTokens
+ *   Token count of one text (special-token text such as <|endoftext|> is counted as plain text).
  */
 
 /**
@@ -139,7 +143,8 @@ export {};
  */
 
 /**
- * One line of .cache/spend.jsonl: one paid API request.
+ * One line of .cache/spend.jsonl: one embed() call. A call answered entirely from the cache still writes
+ * a line with 0 inputs, 0 tokens and $0, so a re-run visibly costs $0.00.
  * @typedef {object} SpendEntry
  * @property {string} ts - ISO timestamp.
  * @property {string} caller - "index", "query", "eval", ...

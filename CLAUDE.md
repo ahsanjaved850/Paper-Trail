@@ -24,7 +24,7 @@ npm run index       # PAID + network: embed the docs and upsert them into Qdrant
 npm run ask         # PAID + network until C1: the example question in src/papertrail/query.js
 ```
 
-Also working: `npm run data:download` (network: arXiv; re-runs make 0 requests), `npm run spend` (ledger total), `npm run eval:validate [-- --schema-only]`. Not written yet: `ingest:stats` (B1), `eval` and `report` (D). Run `node --check <file>` for a quick syntax check.
+Also working: `npm run data:download` (network: arXiv; re-runs make 0 requests), `npm run spend` (ledger total), `npm run eval:validate [-- --schema-only] [--min-reviewed 40]`, `npm run ingest:stats` (offline: PDFs → `data/text/`, chunk stats, embedding cost estimate). Not written yet: `eval` and `report` (D). Run `node --check <file>` for a quick syntax check.
 
 ## Stack
 
@@ -57,6 +57,8 @@ docs/STEP1_PLAN.md      Step 1 split into waves of parallel tasks, with the file
 
 ## How the pipeline works (rules to keep)
 
+This section describes **today's baseline** over the 4 bios. Until task C1 lands it is what `index`, `ask` and `eval:bm25` run; the target paper pipeline is in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md). The rules in the last four bullets carry over unchanged.
+
 - **Indexing:** load → clean (strip Wikipedia clutter) → section-aware chunking (merge chunks under 150 chars, split chunks over 1500) → embed in batches of 100 → upsert to Qdrant.
 - **Querying:** dense Qdrant search (top 20, cosine ≥ 0.25) and in-memory BM25 (top 20, score ≥ 5.5) → RRF (k = 60) → top 5 → answer citing file path and paragraph, or exactly "I don't know".
 - **One `prepareChunks()` feeds both retrievers.** RRF matches results by `filePath#paragraphIndex`, so the dense and BM25 sides must produce the same chunk list. Never chunk differently for one side.
@@ -75,9 +77,22 @@ docs/STEP1_PLAN.md      Step 1 split into waves of parallel tasks, with the file
    - **Retrieval quality:** text cleaning, section-aware chunking, stemming, BM25 min score, the `eval:bm25` script. BM25 hit@1 went from 6/12 to 7/12 and hit@5 from 9/12 to 11/12. Off-topic questions mostly return nothing now. Chunks went from 301 to 270.
 2. **PRD.md written** (2026-12-15), with research on the stack, the papers and the evaluation method, then reviewed and revised. CV bullet templates were removed at the owner's request.
 3. **Named PaperTrail.** GitHub repo `ahsanjaved850/Paper-Trail`. Local folder renamed to `~/Desktop/Paper-Trail`. Code folder, npm name and Qdrant collection all renamed to `papertrail`, and `.DS_Store` added to `.gitignore`.
-4. **Commits on `main`:** `a6472fb` "Initial commit: hybrid RAG baseline and PRD", then `7d15fa5` "Rename project to PaperTrail and add CLAUDE.md" (the renames above). Working tree clean; no tags yet.
+4. **Step 0 finished** (2026-12-15): Ollama 0.40.22 with the two models, speeds measured, Qdrant v1.20.3 noted, `.gitignore` entries. `PRD.md` moved to `docs/`. Added `docs/STATUS.md` (per-step log), `docs/SYSTEM_DESIGN.md` (target architecture) and `docs/STEP1_PLAN.md` (Step 1 as waves).
+5. **Step 1, Wave 0** (foundation: deps, config, env, `types.js`, normaliser) and **Wave A** (A1 dataset + 20 PDFs downloaded, A2 embeddings/cache/spend, A3 Ollama provider, A4 eval metrics) done and verified. **Wave B** (B1 PDF ingest + `section_v1` chunking: 1,091 chunks, embedding ≈ $0.006; B2 judge + generation checks, real gemma judge verified without swapping) done and verified. Details per task in [docs/STATUS.md](docs/STATUS.md).
+6. **Commits on `main`:** `a6472fb` initial · `7d15fa5` rename · `456b4f4` Step 0 (tag `step-0`) · `9f2b7c7` Wave 0 · `4cac2e6` Wave A. All pushed.
 
-**Never verified:** the dense retrieval path, indexing, Qdrant writes and LLM answers have not run since the changes, because those calls are paid. The Qdrant collection doesn't exist yet (`testData` was deleted, and `papertrail` will be created on the first index).
+**Never verified:** indexing, Qdrant writes, dense retrieval and the full `ask` pipeline have not run on papers yet (task C1, paid ~$0.01). Ollama generation is verified (A3's real-call tests). No paper collection exists in Qdrant yet.
+
+## Closing a wave (coordinator terminal)
+
+When the parallel terminals of a wave report done, one terminal (the coordinator) closes the wave:
+
+1. `git status`: every changed file belongs to the task that owns it (STEP1_PLAN "Owns" lists).
+2. `npm run typecheck`, `npm test`, `RUN_INTEGRATION=1 npx vitest run test/ollama.test.js` (real local Ollama, free), `npm run eval:bm25` (must stay hit@1 7/12, hit@5 11/12 until C1 changes retrieval).
+3. Each task's own checks from STEP1_PLAN. Anything networked or paid waits for the owner's OK.
+4. Record results in `docs/STATUS.md`, mark the wave done in STEP1_PLAN and in "Next steps" below.
+5. Ask the owner, then commit and push. Before committing: no `.env`, PDFs, `data/text|chunks/` or `.cache/` staged; scan the staged diff for keys (`sk-`, `eyJ…`, `api_key=…`), the Qdrant cluster URL, the owner's email and username, and local `/Users/` paths.
+6. Unload idle Ollama models (`ollama stop <tag>`) so memory is free for the next wave.
 
 ## Decisions
 
@@ -90,13 +105,18 @@ docs/STEP1_PLAN.md      Step 1 split into waves of parallel tasks, with the file
 | Corpus | 20 arXiv papers about RAG (listed in PRD §7.2); PDFs stay out of git |
 | Out of scope | RAGFlow, a TypeScript migration, deployment, demo video, blog |
 | Delivery | 4 steps (PRD §9). About 12–13 h in total, so Steps 3–4 may carry over to the next day |
+| Step 1 workflow | Waves of parallel terminals (STEP1_PLAN), one commit per verified wave instead of one per step; tag `step-1` at the end |
+| Chunking | `section_v1`: paragraphs labelled with their section heading, 150–1,500 chars, no overlap, references cut, appendices kept, page spans and char offsets per chunk. Fixed-size CH2/CH3 only as stretch comparisons |
+| Docs | No separate database or API design docs: the Qdrant data model is in SYSTEM_DESIGN §4/§9, and API error shapes, status codes and examples get added to SYSTEM_DESIGN §8 in Step 3 |
+| Memory | One Ollama model loaded at a time; close Chrome during judge runs; unload idle models |
+| Golden set gate | The eval refuses to run until all 40 questions are owner-approved (`--min-reviewed`, `GOLDEN_MIN_REVIEWED = 40`). A4's strict schema rules kept (cross-paper ≥ 2 papers, key facts + quote, unknown fields rejected) |
 
 **Open:** whether the demo stays a fixed set of 20 papers or the UI gets PDF upload (the tagline suggests "any documents"). The remaining open questions are in PRD §12.
 
 ## Next steps
 
 - **Step 0: done.** Committed as `456b4f4`, tagged `step-0` and pushed. Details in [docs/STATUS.md](docs/STATUS.md).
-- **Step 1:** Ollama answers, the PDF dataset, a golden test set, the full baseline eval (PRD §9, Step 1). Run it as the waves in [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md): 0 (foundation) → A (4 parallel tasks) → B (2) → C (2) → D (eval run), with a commit after each verified wave. **Waves 0 and A are done** (the 20 PDFs are in `data/pdfs/`); Wave B (B1 PDF ingest, B2 judge) is next.
+- **Step 1:** Ollama answers, the PDF dataset, a golden test set, the full baseline eval (PRD §9, Step 1). Run it as the waves in [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md): 0 (foundation) → A (4 parallel tasks) → B (2) → C (2) → D (eval run), with a commit after each verified wave. **Waves 0, A and B are done** (PDFs in `data/pdfs/`, cleaned text in `data/text/`); Wave C (C1 integration, paid ~$0.01; C2 golden set, then ~60 min owner review) is next.
 - **Steps 2–4:** retrieval upgrades and ablation table → API and UI → presentation.
 
 Each step in PRD §9 has MUST/SHOULD/STRETCH items, acceptance checks you can run, and its own commit.

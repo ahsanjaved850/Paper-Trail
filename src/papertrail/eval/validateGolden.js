@@ -5,6 +5,8 @@
 //   --text-dir <dir>  extracted paper text (default: TEXT_DIR, data/text); one <paperId>.txt per paper,
 //                     holding CleanedPaper.fullText (written by B1's ingest:stats)
 //   --manifest <path> paper manifest (default: MANIFEST_PATH); its non-reserve papers are the corpus
+//   --min-reviewed <n> fail unless at least n questions have reviewed: true (default 0, off). The eval
+//                     run (eval/run.js) uses GOLDEN_MIN_REVIEWED (40), so it never scores unapproved questions.
 //
 // Full mode also checks, against the normalised text of every indexed paper in the manifest:
 //   - every evidence quote resolves to a char span by exact match on normalised text (resolveEvidence.js);
@@ -51,9 +53,12 @@ import {indexPaperText, resolveEvidence, resolveQuote} from "./resolveEvidence.j
  * @param {Record<string, string>} [args.papers] - Full mode: paperId -> normalised full text
  *   (CleanedPaper.fullText) for every paper of the corpus. Quotes resolve only against these papers, and
  *   absent_terms are searched in all of them.
+ * @param {number} [args.minReviewed] - Fail unless at least this many questions have `reviewed: true`
+ *   (0 = no minimum). Checked in both modes.
+ * @param {string} [args.fileLabel] - Golden file name for the error message.
  * @returns {ValidationResult}
  */
-export function validateGolden({data, schemaOnly = false, papers = {}}) {
+export function validateGolden({data, schemaOnly = false, papers = {}, minReviewed = 0, fileLabel = "the golden file"}) {
     const mode = schemaOnly ? "schema-only" : "full";
     const parsed = parseGolden(data);
     if (!parsed.ok) return {ok: false, mode, errors: parsed.errors, warnings: [], stats: null};
@@ -61,6 +66,15 @@ export function validateGolden({data, schemaOnly = false, papers = {}}) {
     const items = parsed.items;
     const errors = [];
     const warnings = [];
+    const reviewed = items.filter((i) => i.reviewed).length;
+    if (reviewed < minReviewed) {
+        const pending = items.filter((i) => !i.reviewed).map((i) => i.id);
+        const shown = pending.slice(0, 10).join(", ") + (pending.length > 10 ? `, … (${pending.length - 10} more)` : "");
+        errors.push(
+            `only ${reviewed}/${items.length} questions are reviewed; at least ${minReviewed} must be. ` +
+            `Approve the rest (set reviewed: true) in ${fileLabel}. Not yet reviewed: ${shown || "none"}`
+        );
+    }
     if (!schemaOnly) {
         if (Object.keys(papers).length === 0) {
             errors.push("full mode needs the text of the corpus papers, and none was given");
@@ -194,11 +208,11 @@ export function loadPaperTexts(paperIds, textDir) {
 
 /**
  * @param {string[]} argv
- * @returns {{ schemaOnly: boolean, file: string, textDir: string, manifest: string }}
+ * @returns {{ schemaOnly: boolean, file: string, textDir: string, manifest: string, minReviewed: number }}
  */
 function parseArgs(argv) {
-    const opts = {schemaOnly: false, file: GOLDEN_PATH, textDir: TEXT_DIR, manifest: MANIFEST_PATH};
-    const usage = "Usage: eval:validate [--schema-only] [--file <path>] [--text-dir <dir>] [--manifest <path>]";
+    const opts = {schemaOnly: false, file: GOLDEN_PATH, textDir: TEXT_DIR, manifest: MANIFEST_PATH, minReviewed: 0};
+    const usage = "Usage: eval:validate [--schema-only] [--file <path>] [--text-dir <dir>] [--manifest <path>] [--min-reviewed <n>]";
     const value = (/** @type {number} */ i) => {
         const v = argv[i];
         if (!v || v.startsWith("--")) throw new Error(`${argv[i - 1]} needs a value. ${usage}`);
@@ -210,7 +224,11 @@ function parseArgs(argv) {
         else if (arg === "--file") opts.file = value(++i);
         else if (arg === "--text-dir") opts.textDir = value(++i);
         else if (arg === "--manifest") opts.manifest = value(++i);
-        else throw new Error(`Unknown argument "${arg}". ${usage}`);
+        else if (arg === "--min-reviewed") {
+            const raw = argv[++i];
+            if (raw === undefined || !/^\d+$/.test(raw)) throw new Error(`--min-reviewed needs a whole number ≥ 0. ${usage}`);
+            opts.minReviewed = Number(raw);
+        } else throw new Error(`Unknown argument "${arg}". ${usage}`);
     }
     return opts;
 }
@@ -241,10 +259,11 @@ export function main(argv) {
         }
     }
 
-    const result = validateGolden({data, schemaOnly: opts.schemaOnly, papers});
+    const fileLabel = path.relative(process.cwd(), opts.file) || opts.file;
+    const result = validateGolden({data, schemaOnly: opts.schemaOnly, papers, minReviewed: opts.minReviewed, fileLabel});
     const errors = [...loadErrors, ...result.errors];
 
-    console.log(`eval:validate (${result.mode}) ${path.relative(process.cwd(), opts.file) || opts.file}`);
+    console.log(`eval:validate (${result.mode}) ${fileLabel}`);
     for (const w of result.warnings) console.log(`  warning: ${w}`);
     for (const e of errors) console.error(`  error: ${e}`);
     if (result.stats) {
@@ -253,7 +272,8 @@ export function main(argv) {
         const types = Object.entries(s.byType).map(([k, v]) => `${k} ${v}`).join(", ");
         console.log(`  questions: ${s.total} (answerable+unanswerable by split: ${splits})`);
         console.log(`  types: ${types}`);
-        console.log(`  reviewed: ${s.reviewed} (unanswerable: ${s.reviewedUnanswerable})`);
+        const min = opts.minReviewed > 0 ? `, minimum ${opts.minReviewed}` : "";
+        console.log(`  reviewed: ${s.reviewed}/${s.total} (unanswerable: ${s.reviewedUnanswerable}${min})`);
         if (!opts.schemaOnly) console.log(`  papers searched: ${Object.keys(papers).length}`);
     }
     console.log(errors.length === 0 ? "  PASS" : `  FAIL: ${errors.length} error(s)`);

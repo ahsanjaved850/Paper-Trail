@@ -56,6 +56,8 @@ export const CHUNKS_DIR = path.join(DATA_DIR, "chunks"); // optional chunk dumps
 export const EVAL_DATA_DIR = path.join(DATA_DIR, "eval");
 export const GOLDEN_VERSION = "v1";
 export const GOLDEN_PATH = path.join(EVAL_DATA_DIR, `golden.${GOLDEN_VERSION}.json`);
+/** The eval run refuses to start until this many golden questions are owner-approved (reviewed: true). */
+export const GOLDEN_MIN_REVIEWED = 40;
 /** `results/<runId>/`: summary.json, results.md, per_question.jsonl (committed; no chunk text). */
 export const RESULTS_DIR = path.join(PROJECT_ROOT, "results");
 /** `.cache/`: embed, gen, judge, rerank caches and the spend ledger (gitignored). */
@@ -191,6 +193,12 @@ export const ARXIV_API_URL = "https://export.arxiv.org/api/query";
 export const DOWNLOAD_MIN_DELAY_MS = 3500;
 export const DOWNLOAD_JITTER_MS = 1500;
 export const DOWNLOAD_MAX_RETRIES = 3;
+/** Per-request timeout. A 40-page PDF is a few MB; 60 s is generous on a slow connection. */
+export const DOWNLOAD_TIMEOUT_MS = 60_000;
+/** If arXiv's Retry-After asks for a longer wait than this, the whole run stops (no further requests). */
+export const DOWNLOAD_MAX_RETRY_AFTER_MS = 300_000;
+/** Backoff before retry n (1-based) is base * 2^(n-1): 7 s, 14 s, 28 s. */
+export const DOWNLOAD_BACKOFF_BASE_MS = 2 * DOWNLOAD_MIN_DELAY_MS;
 /** Descriptive and generic: no personal name, email or account in requests to outside services. */
 export const DOWNLOAD_USER_AGENT = "papertrail-dataset/1.0 (research corpus download; 1 request per 3.5 s)";
 

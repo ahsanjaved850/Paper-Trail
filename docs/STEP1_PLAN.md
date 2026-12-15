@@ -119,9 +119,20 @@ Sets up everything the parallel tasks share, so they never edit the same file.
 
 **Check:** the tests pass; a hand-made 3-question golden file validates in `--schema-only` mode; a bad quote fails full mode with a clear message.
 
+**Notes for later tasks (from the Wave A reports):**
+
+- **B1:** write each paper's `CleanedPaper.fullText` to `data/text/<paperId>.txt`, where `paperId` is `paperId()` from `ingest/manifest.js` (id + version, e.g. `2005.11401v4.txt`). `validateGolden` full mode reads exactly that file.
+- **B2:** create the judge with `createLLMProvider({model: JUDGE_MODEL, options: JUDGE_OPTIONS})`. After its one retry the provider throws `code === LLM_INVALID_JSON` → `judge_error`. The provider only warns when the prompt fills `num_ctx`, so the judge enforces `usage.promptTokens < num_ctx` itself. (B2 already does both.)
+- **C1:** the flow is `health()` → retrieve → `buildContext(top5)` → `generate(buildAnswerRequest(q, ctx))` → `resolveAnswer(JSON.parse(text), top5)`; its `invalidCitations` fills the trace field. Estimate index cost with the provider's `uncached(texts)` (only what will be paid for). `embed()` sends normalised text. A fully cached `embed()` call still writes a $0 ledger line, so a second index run shows $0.00. `buildContext` keeps the old `File: … Paragraph N` format for chunks with a `filePath`: remove that branch with the old pipeline. It rewrites a paper's own `[12]` reference markers as `(ref. 12)` so they can't pass for citations.
+- **C1/A1 follow-up:** `validateGolden` reads the manifest JSON itself (skipping reserves). It could switch to `loadPapers()` from `ingest/manifest.js` at any point.
+- **C2:** the golden file is a plain JSON array of question records. `absent_terms` match as case-insensitive substrings ("RAG" would match "storage"), so use specific multi-word terms. The schema also requires evidence from ≥ 2 papers for a cross-paper question, key facts plus ≥ 1 required quote for an answerable one, and rejects unknown fields.
+- **D:** `validateGolden()` returns `{ok, mode, errors, warnings, stats}` for `summary.json`; `scoreQuestion()` returns each chunk's score for `per_question.jsonl`. `eval/run.js` must call `validateGolden({..., minReviewed: GOLDEN_MIN_REVIEWED})` (40, from `config.js`) and refuse to start if it fails, so unapproved questions are never scored. On the command line: `npm run eval:validate -- --min-reviewed 40`. The cut-offs 10 (MRR, nDCG) and 5 (paper hit) are part of the metric names, so they live in `retrieval.js`.
+
 ---
 
 ## Wave B (up to 2 terminals; B1 needs A1's PDFs)
+
+**Status: done** (2026-12-16). 1,091 chunks, all A1.2 checks pass; the real gemma judge returns valid JSON without swapping. See [STATUS.md](STATUS.md). For C2: `data/text/<paperId>.txt` is the text to quote from (re-run `npm run ingest:stats` if it's missing; offline, 2 s).
 
 ### B1 PDF ingest and chunking (~60 min, no network)
 
