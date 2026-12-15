@@ -8,35 +8,38 @@ PaperTrail is a portfolio RAG project: hybrid retrieval with citations, backed b
 
 - **Never read, print or edit `.env`.** It holds real keys (`OPENAI_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`). Only `.env.example`, with blank values, is committed.
 - **No paid LLM calls.** OpenAI embeddings (`text-embedding-3-small`) are the only paid API the owner has approved. Answers and the eval judge will run on local Ollama models.
-- **Ask before running anything that touches the network or costs money**: `npm run index` (OpenAI embeddings plus Qdrant writes) and `npm run query`. `query` still calls the OpenAI Responses API for the answer, which is a paid LLM call, until Step 1 switches it to Ollama.
+- **Ask before running anything that touches the network or costs money**: `npm run index` (OpenAI embeddings plus Qdrant writes), `npm run ask`, and `npm run data:download` (arXiv). Until task C1 lands, `ask` still runs the old pipeline, which calls the OpenAI Responses API for the answer: a paid LLM call. Local Ollama calls are free.
 - **Commit and push only when the owner says so.** Before committing, check that `.env` isn't staged and scan the staged files for hardcoded keys.
-- **Run multi-agent work in sequence**, one step after another, and verify between steps. Don't run agents in parallel on the same code.
+- **Parallel work only in waves, on separate files.** Several terminals may work at once only on tasks from the same wave of a plan such as [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md), and each edits only the files its task owns. Verify the whole wave (typecheck, tests, the wave's checks) before the next wave starts. Never let two agents edit the same file. Without such a plan, work in sequence.
 - Keep the owner's personal details out of anything sent to outside services (User-Agents, URLs, payloads).
 
 ## Commands
 
 ```bash
 npm install
-npm run typecheck   # tsc --noEmit: type-checks the JS (allowJs + checkJs, strict: false)
+npm run typecheck   # tsc --noEmit over src/, scripts/, test/ (allowJs + checkJs, strict: false)
+npm test            # vitest, offline (test/**/*.test.js); one file: npx vitest run test/<file>
 npm run eval:bm25   # local BM25 eval: hit@1 / hit@5 plus off-topic checks; no network
-npm run index       # PAID + network: embed the docs and upsert them into the Qdrant collection "papertrail"
-npm run query       # PAID + network: ask the example question in src/papertrail/query.js
+npm run index       # PAID + network: embed the docs and upsert them into Qdrant
+npm run ask         # PAID + network until C1: the example question in src/papertrail/query.js
 ```
 
-`npm test` is still a placeholder (no tests yet). Run `node --check <file>` for a quick syntax check.
+Step 1 scripts that point at files not written yet (they fail until their task lands): `data:download` (A1), `spend` (A2), `ingest:stats` (B1), `eval:validate` (A4), `eval` and `report` (D). Run `node --check <file>` for a quick syntax check.
 
 ## Stack
 
 - Node v26, ESM (`"type": "module"`), plain JavaScript type-checked by TypeScript 7 (`tsconfig.json`: `noEmit`, `strict: false`).
-- `openai` 7.x for embeddings (and, for now, answers), `@qdrant/js-client-rest` 1.20 on Qdrant Cloud's free tier, `dotenv`.
+- `openai` 7.x for embeddings (and, until C1, the old answer path), `@qdrant/js-client-rest` 1.20 on Qdrant Cloud's free tier, `dotenv`, `ollama` (local LLMs), `unpdf` (PDF text), `zod` (structured output), `gpt-tokenizer` (token counts). Dev: `typescript` 7, `vitest` 5.
 - Machine: Apple M4, 16 GB. Ollama 0.40.22 installed, with `qwen3.5:9b-q4_K_M` and `gemma4:12b-it-qat` pulled (speeds in [docs/STATUS.md](docs/STATUS.md)). Docker is not installed (it isn't needed).
 
 ## Layout
 
 ```
 src/papertrail/         the pipeline (renamed from src/basic-rag/ on 2026-12-15)
-  config.js             every constant: paths, DOCUMENTS, COLLECTION_NAME, models, chunking and retrieval knobs
-  env.js, clients.js    lazy env validation (loads <root>/.env) and lazy OpenAI/Qdrant clients
+  config.js             every constant: paths, collection naming, models, prices, chunking, retrieval and eval knobs
+  env.js, clients.js    lazy per-provider env validation (loads <root>/.env) and lazy OpenAI/Qdrant clients
+  types.js              shared JSDoc shapes (Paper, PreparedChunk, RankedResult, providers, Citation, Trace, GoldenItem)
+  ingest/normalizeText.js   the one text normaliser (NFKC, quotes, dashes, whitespace, de-hyphenation, match index)
   loadDocument.js → cleanText.js → chunkingDoc.js → prepareChunks.js     shared chunk preparation
   createEmbeddings.js, storeEmbedding.js, index.js                        indexing
   retrieveChunks.js (dense), retrieveBM25.js, rrf.js, buildContext.js,
@@ -45,9 +48,11 @@ src/papertrail/         the pipeline (renamed from src/basic-rag/ on 2026-12-15)
   eval/bm25Eval.js      local BM25 eval
 src/docs/*.txt          4 Wikipedia bios: the temporary corpus, to be replaced by 20 RAG papers
 src/qdrant_demo/*.ts    old, unrelated demo (PRD Q8: delete or move it)
+test/                   vitest unit tests (offline)
 docs/PRD.md             the plan: requirements, steps, acceptance checks
 docs/STATUS.md          per-step log: done, not done, known issues, measured model speeds
 docs/SYSTEM_DESIGN.md   target architecture: components, data model, flows, interfaces, budgets
+docs/STEP1_PLAN.md      Step 1 split into waves of parallel tasks, with the files each task owns
 ```
 
 ## How the pipeline works (rules to keep)
@@ -90,9 +95,8 @@ docs/SYSTEM_DESIGN.md   target architecture: components, data model, flows, inte
 
 ## Next steps
 
-- **Step 0 (owner):** Qdrant cluster active ✅, OpenAI credit ✅, GitHub repo ✅, commits ✅, Ollama and both models ✅, speeds measured ✅, `.gitignore` ✅, Qdrant server v1.20.3 ✅ (Q1/Q2 settled; see [docs/STATUS.md](docs/STATUS.md)). Still to do:
-  - commit the Step 0 changes and `git tag step-0` (when the owner says so).
-- **Step 1:** Ollama answers, the PDF dataset, a golden test set, the full baseline eval (PRD §9, Step 1).
+- **Step 0: done.** Committed as `456b4f4`, tagged `step-0` and pushed. Details in [docs/STATUS.md](docs/STATUS.md).
+- **Step 1:** Ollama answers, the PDF dataset, a golden test set, the full baseline eval (PRD §9, Step 1). Run it as the waves in [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md): 0 (foundation) → A (4 parallel tasks) → B (2) → C (2) → D (eval run), with a commit after each verified wave. **Wave 0 is done** (not committed yet); Wave A is next.
 - **Steps 2–4:** retrieval upgrades and ablation table → API and UI → presentation.
 
 Each step in PRD §9 has MUST/SHOULD/STRETCH items, acceptance checks you can run, and its own commit.

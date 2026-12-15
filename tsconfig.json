@@ -9,7 +9,7 @@
         "moduleResolution": "nodenext",
         "target": "es2022"
     },
-    "include": ["src"],
+    "include": ["src", "scripts", "test"],
     "exclude": [
         "node_modules"
     ]

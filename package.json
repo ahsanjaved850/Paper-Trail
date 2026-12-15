@@ -1,23 +1,39 @@
 {
   "name": "papertrail",
   "version": "1.0.0",
-  "description": "learning rag",
+  "description": "Ask anything about your documents. Every answer is cited to the page.",
   "license": "ISC",
   "author": "ahsan",
   "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
   "scripts": {
+    "data:download": "node scripts/download-papers.js",
+    "ingest:stats": "node scripts/ingest-stats.js",
     "index": "node src/papertrail/index.js",
-    "query": "node src/papertrail/query.js",
+    "ask": "node src/papertrail/query.js",
+    "spend": "node scripts/spend.js",
+    "eval:validate": "node src/papertrail/eval/validateGolden.js",
+    "eval": "node src/papertrail/eval/run.js",
+    "report": "node src/papertrail/eval/report.js",
     "eval:bm25": "node src/papertrail/eval/bm25Eval.js",
     "typecheck": "tsc --noEmit",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@qdrant/js-client-rest": "^1.20.0",
     "dotenv": "^18.0.10",
-    "openai": "^7.74.0"
+    "gpt-tokenizer": "^4.1.2",
+    "ollama": "^0.6.4",
+    "openai": "^7.74.0",
+    "unpdf": "^3.1.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11"
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

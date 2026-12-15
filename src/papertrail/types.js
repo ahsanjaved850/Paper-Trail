@@ -1,0 +1,280 @@
+// Shared data shapes (JSDoc typedefs) for the whole pipeline. This file has no runtime code.
+//
+// Every Step 1 task codes against these shapes, so tasks built in parallel fit together. Change a shape
+// here only in a serial step (never from a parallel task), and update every user of it.
+//
+// Use in another module:   /** @param {import("./types.js").PreparedChunk[]} chunks */
+// (adjust the relative path, e.g. "../types.js" from a subfolder).
+//
+// Naming: in-code shapes use camelCase. The golden-set file and the HTTP API keep the snake_case field
+// names the PRD specifies (paper_id, reference_answer, prompt_tokens, ...).
+
+export {};
+
+// ---------------------------------------------------------------------------------------------------------
+// Corpus
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * One entry of data/papers.manifest.json (PRD §5.2, §7.2). arXiv metadata is CC0, so the manifest is committed.
+ * @typedef {object} Paper
+ * @property {string} id - arXiv id without version, e.g. "2005.11401".
+ * @property {string} version - Pinned version, e.g. "v4". Downloads always use `<id><version>`.
+ * @property {string} shortName - Short label, e.g. "RAG", "Self-RAG".
+ * @property {string} title
+ * @property {string} firstAuthor
+ * @property {number} year
+ * @property {string} license - e.g. "CC BY 4.0", "arXiv non-exclusive".
+ * @property {string} absUrl - https://arxiv.org/abs/<id> (unversioned: what users click).
+ * @property {string} pdfUrl - https://export.arxiv.org/pdf/<id><version> (pinned: what we download).
+ * @property {string | null} sha256 - Hex digest of the PDF; null until the first verified download fills it.
+ * @property {number} pages
+ * @property {boolean} [reserve] - true for the 3 reserve papers, which are not indexed unless swapped in.
+ */
+
+/**
+ * The id used everywhere a paper is referenced: arXiv id plus version, e.g. "2005.11401v4".
+ * @typedef {string} PaperId
+ */
+
+/**
+ * Text of one PDF page as extracted (before cleaning).
+ * @typedef {object} PageText
+ * @property {number} page - 1-based page number.
+ * @property {string} text
+ */
+
+/**
+ * A paper after cleaning (B1, PRD §7.5). `fullText` is normalised with normalizeText(), and every
+ * character offset in chunks and golden evidence refers to this string.
+ * @typedef {object} CleanedPaper
+ * @property {PaperId} paperId
+ * @property {string} fullText
+ * @property {number[]} pageStarts - pageStarts[i] is the char offset where page i+1 starts in fullText (ascending).
+ * @property {boolean} referencesFound - Whether a References/Bibliography heading was found and cut.
+ * @property {Record<string, number>} removed - Counts of removed items by rule (stamps, page numbers, headers, ...).
+ */
+
+// ---------------------------------------------------------------------------------------------------------
+// Chunks
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * What is stored in Qdrant for one paper chunk, and shown to the LLM and the user (PRD §5.2).
+ * `text` has no title/section prefix; `searchText` (on PreparedChunk) does.
+ * @typedef {object} ChunkPayload
+ * @property {string} chunkId - UUID-formatted sha256(paperId + "|" + chunkerVersion + "|" + text). Also the Qdrant point id.
+ * @property {PaperId} paperId - e.g. "2310.11511v1".
+ * @property {string} arxivId - Without version, e.g. "2310.11511" (for the abs link).
+ * @property {string} title - Paper title.
+ * @property {number} year
+ * @property {string} section - e.g. "3 Self-RAG › 3.1 Problem Formalization"; "" if none was detected.
+ * @property {number} pageStart - 1-based.
+ * @property {number} pageEnd - 1-based, >= pageStart.
+ * @property {number} charStart - Offset into CleanedPaper.fullText (inclusive).
+ * @property {number} charEnd - Offset into CleanedPaper.fullText (exclusive): fullText.slice(charStart, charEnd) === text.
+ * @property {string} text
+ * @property {string} chunkerVersion - e.g. "section_v1".
+ */
+
+/**
+ * The single chunk list every retriever, the reranker and the eval read (PRD C8).
+ * @typedef {object} PreparedChunk
+ * @property {string} chunkId - Same as payload.chunkId.
+ * @property {string} searchText - "<Title> — <Section>: <text>" (or "<Title>: <text>" without a section). Embedded and BM25-encoded.
+ * @property {ChunkPayload} payload
+ */
+
+/**
+ * LEGACY payload of the 4-bio .txt baseline (prepareChunks.js .txt mode, eval:bm25). Not used for papers.
+ * @typedef {object} LegacyChunkPayload
+ * @property {string} text
+ * @property {string} filePath - Project-relative, e.g. "src/docs/altman.txt".
+ * @property {number} paragraphIndex
+ * @property {string | null} section
+ * @property {string} title
+ */
+
+// ---------------------------------------------------------------------------------------------------------
+// Retrieval
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * Named retrieval configurations (PRD §8.2). Step 1 builds R0, R1m and R2.
+ * @typedef {"R0" | "R1m" | "R2" | "R1q" | "R2n" | "R3" | "R4"} RetrievalConfigId
+ */
+
+/**
+ * One item of a ranked list, from any retriever or from fusion. Lists are sorted best-first.
+ * Fusion (RRF) matches items across lists by chunkId.
+ * @typedef {object} RankedResult
+ * @property {string} chunkId
+ * @property {ChunkPayload} payload
+ * @property {number} score - The producer's own score: cosine (dense), BM25, RRF or reranker. Scales differ.
+ * @property {"dense" | "bm25" | "sparse" | "rrf" | "rerank"} source
+ */
+
+// ---------------------------------------------------------------------------------------------------------
+// Providers (PRD C5). Pipeline code imports these interfaces and the factories, never the SDKs.
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * Embedding provider. embed() is the ONLY way the code makes a paid call: it uses the cache, and appends
+ * every API call to the spend ledger.
+ * @typedef {object} EmbeddingProvider
+ * @property {string} id - e.g. "openai".
+ * @property {string} model - e.g. "text-embedding-3-small".
+ * @property {number} dim - Vector size, e.g. 1536.
+ * @property {number} maxInputTokens - Per single input.
+ * @property {(texts: string[], opts: { caller: string }) => Promise<number[][]>} embed
+ *   One vector per input, same order. `caller` (e.g. "index", "query", "eval") is written to the ledger.
+ * @property {(texts: string[]) => CostEstimate} estimateCost
+ *   Counts tokens of the texts (no cache lookup, no API call). Throws for a model without a price.
+ */
+
+/**
+ * @typedef {object} CostEstimate
+ * @property {number} tokens
+ * @property {number} usd
+ */
+
+/**
+ * One line of .cache/spend.jsonl: one paid API request.
+ * @typedef {object} SpendEntry
+ * @property {string} ts - ISO timestamp.
+ * @property {string} caller - "index", "query", "eval", ...
+ * @property {string} provider - "openai".
+ * @property {string} model
+ * @property {number} inputs - Number of texts in the request.
+ * @property {number} tokens - Tokens billed (from the API's usage field when present, else our count).
+ * @property {number} usd
+ */
+
+/**
+ * @typedef {object} LLMMessage
+ * @property {"user" | "assistant"} role
+ * @property {string} content
+ */
+
+/**
+ * @typedef {object} LLMRequest
+ * @property {string} system - System prompt.
+ * @property {LLMMessage[]} messages
+ * @property {object} [format] - JSON schema for structured output (from zod via z.toJSONSchema()).
+ * @property {Record<string, number>} [options] - Ollama options; defaults to LLM_OPTIONS (or JUDGE_OPTIONS for the judge).
+ * @property {string} [model] - Defaults to the provider's model.
+ * @property {string | number} [keepAlive] - Ollama keep_alive; 0 unloads the model after the call.
+ */
+
+/**
+ * @typedef {object} LLMResult
+ * @property {string} text - Raw model output.
+ * @property {string} model - Model tag that answered.
+ * @property {{ promptTokens: number, outputTokens: number }} usage
+ * @property {{ totalMs: number, loadMs: number, prefillMs: number, genMs: number }} timings - Ollama ns durations converted to ms.
+ */
+
+/**
+ * Local LLM provider (Ollama).
+ * @typedef {object} LLMProvider
+ * @property {string} id - e.g. "ollama".
+ * @property {string} model - Default model tag.
+ * @property {() => Promise<void>} health
+ *   Resolves if the server is up and the model is pulled. Otherwise throws; when the server is down the
+ *   message is exactly `Ollama not reachable at <host>`.
+ * @property {(req: LLMRequest) => Promise<LLMResult>} generate
+ */
+
+/**
+ * Cross-encoder reranker (Step 2).
+ * @typedef {object} Reranker
+ * @property {string} id - e.g. "Xenova/bge-reranker-base:q8".
+ * @property {(query: string, passages: string[]) => Promise<number[]>} score - One score per passage, same order.
+ */
+
+// ---------------------------------------------------------------------------------------------------------
+// Answers
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * The JSON the answer model must return (PRD §14.3). `answer` has [n] markers inline, or is exactly
+ * REFUSAL_SENTENCE.
+ * @typedef {object} AnswerJSON
+ * @property {string} answer
+ * @property {number[]} citations - The [n] numbers used, 1-based positions in the context.
+ */
+
+/**
+ * A validated citation, as returned by `ask()` and `POST /api/ask`.
+ * @typedef {object} Citation
+ * @property {number} n - 1-based position in the context.
+ * @property {string} chunkId
+ * @property {PaperId} paperId
+ * @property {string} title
+ * @property {string} section
+ * @property {number} pageStart
+ * @property {number} pageEnd
+ * @property {number} score - Retrieval score of that chunk.
+ * @property {string} absUrl - https://arxiv.org/abs/<arxivId>, built from the validated paperId only.
+ */
+
+/**
+ * Per-query trace (PRD §10.3). Logged, returned by the API, and saved by the eval.
+ * @typedef {object} Trace
+ * @property {string} traceId
+ * @property {RetrievalConfigId} config
+ * @property {string} configHash
+ * @property {{ embed: number, retrieve: number, rerank: number, rewrite: number, llm_prefill: number, llm_gen: number, total: number }} timings_ms
+ * @property {{ prompt: number, output: number, embed_query: number }} tokens
+ * @property {{ candidates: number, final: number, top_scores: number[], refused: boolean, llm_called: boolean, invalid_citations: number }} retrieval
+ * @property {{ chat: string, embed: string, rerank: string | null }} models
+ */
+
+/**
+ * What pipeline.ask() returns.
+ * @typedef {object} AnswerResult
+ * @property {string} answer
+ * @property {Citation[]} citations
+ * @property {boolean} refused
+ * @property {RankedResult[]} ranked - The full ranked list (EVAL_TOP_K long) for metrics; only the top FINAL_TOP_K went to the LLM.
+ * @property {Trace} trace
+ */
+
+// ---------------------------------------------------------------------------------------------------------
+// Evaluation (golden set: snake_case, as in the committed JSON file, PRD §8.1)
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * @typedef {object} GoldenEvidence
+ * @property {PaperId} paper_id
+ * @property {string} quote - Verbatim from the normalised paper text, 10-40 words.
+ * @property {boolean} required
+ */
+
+/**
+ * One question of data/eval/golden.v1.json.
+ * @typedef {object} GoldenItem
+ * @property {string} id - e.g. "q017".
+ * @property {"dev" | "test"} split
+ * @property {"factoid" | "definition" | "numeric" | "method" | "multihop" | "cross_paper" | "list" | "unanswerable"} type
+ * @property {"easy" | "med" | "hard"} difficulty
+ * @property {string} question
+ * @property {boolean} answerable
+ * @property {string} reference_answer - In the owner's own words.
+ * @property {string[]} key_facts
+ * @property {GoldenEvidence[]} evidence - Empty for unanswerable questions.
+ * @property {string[]} absent_terms - Required for unanswerable questions: terms whose presence would make it answerable.
+ * @property {string[]} tags
+ * @property {"human" | "llm+human"} source
+ * @property {boolean} reviewed - true only after the owner approved it.
+ */
+
+/**
+ * A golden evidence quote located in its paper (resolveEvidence, PRD §14.1).
+ * @typedef {object} ResolvedEvidence
+ * @property {PaperId} paperId
+ * @property {string} quote
+ * @property {boolean} required
+ * @property {number} charStart - Offset into CleanedPaper.fullText.
+ * @property {number} charEnd
+ */
