@@ -95,7 +95,7 @@ export function printReport(report, k = 5) {
     }
 }
 
-// Run only when executed directly (`node src/basic-rag/eval/bm25Eval.js`), not when imported.
+// Run only when executed directly (`node src/papertrail/eval/bm25Eval.js`), not when imported.
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const {retrieveBM25} = await import("../retrieveBM25.js");
     const K = 5;

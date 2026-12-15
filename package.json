@@ -1,14 +1,14 @@
 {
-  "name": "rag-pipeline",
+  "name": "papertrail",
   "version": "1.0.0",
   "description": "learning rag",
   "license": "ISC",
   "author": "ahsan",
   "type": "module",
   "scripts": {
-    "index": "node src/basic-rag/index.js",
-    "query": "node src/basic-rag/query.js",
-    "eval:bm25": "node src/basic-rag/eval/bm25Eval.js",
+    "index": "node src/papertrail/index.js",
+    "query": "node src/papertrail/query.js",
+    "eval:bm25": "node src/papertrail/eval/bm25Eval.js",
     "typecheck": "tsc --noEmit",
     "test": "echo \"Error: no test specified\" && exit 1"
   },

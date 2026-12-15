@@ -1,8 +1,10 @@
-# PRD: Evaluated RAG over RAG Research Papers
+# PRD: PaperTrail, Evaluated RAG over RAG Research Papers
 
-**Status:** Draft v2 · **Date:** 2026-12-15 · **Owner:** Ahsan
+> *Ask anything about your documents. Every answer is cited to the page.*
 
-This project is a retrieval-augmented generation (RAG) system that answers questions about 20 arXiv research papers on RAG and retrieval. Every answer carries clickable citations down to the paper, section and page. It is a CV/portfolio project for a developer learning RAG. What sets it apart from a typical "chat with your PDFs" demo is measurement: a frozen golden test set, retrieval metrics (hit@k, evidence recall, MRR, nDCG) and a disclosed LLM-judge setup back every retrieval change, and an ablation table shows what each one is worth. Everything runs on an M4 MacBook with 16 GB. A local Ollama model writes the answers and acts as the judge, Qdrant Cloud's free tier stores the vectors, and the only money spent is on OpenAI embeddings (expected well under $1 for the day). Readers: the owner, the AI coding agents who carry out each step, and recruiters or reviewers who open the repo.
+**Status:** Draft v2 · **Date:** 2026-12-15 · **Owner:** Ahsan · **Repo:** [github.com/ahsanjaved850/Paper-Trail](https://github.com/ahsanjaved850/Paper-Trail)
+
+PaperTrail is a retrieval-augmented generation (RAG) system that answers questions about 20 arXiv research papers on RAG and retrieval. Every answer carries clickable citations down to the paper, section and page. It is a CV/portfolio project for a developer learning RAG. What sets it apart from a typical "chat with your PDFs" demo is measurement: a frozen golden test set, retrieval metrics (hit@k, evidence recall, MRR, nDCG) and a disclosed LLM-judge setup back every retrieval change, and an ablation table shows what each one is worth. Everything runs on an M4 MacBook with 16 GB. A local Ollama model writes the answers and acts as the judge, Qdrant Cloud's free tier stores the vectors, and the only money spent is on OpenAI embeddings (expected well under $1 for the day). Readers: the owner, the AI coding agents who carry out each step, and recruiters or reviewers who open the repo.
 
 **How to read this:** §0 is the one-page plan for today. §1–13 are the requirements. §14–15 are reference detail for the agents that implement each step.
 
@@ -40,12 +42,12 @@ Times are working durations, not clock times. The whole plan is roughly **12–1
 
 | Area | State |
 |---|---|
-| Repo | `/Users/ahsanjaved/Desktop/rag-pipeline`, branch `main`, **no commits yet** (every file untracked). Node v26.8.1, ESM, plain JS type-checked by `tsc` (`allowJs`, `checkJs`, `strict: false`, `noEmit`). |
+| Repo | `/Users/ahsanjaved/Desktop/Paper-Trail`, branch `main`, pushed to GitHub as `ahsanjaved850/Paper-Trail` (initial commit `a6472fb`). Node v26.8.1, ESM, plain JS type-checked by `tsc` (`allowJs`, `checkJs`, `strict: false`, `noEmit`). |
 | Dependencies | `openai` 7.74.0, `@qdrant/js-client-rest` 1.20.0, `dotenv` 18.0.10. Dev: `@types/node` only. `typescript` 7.0.2 is in `package-lock.json` only as an auto-installed peer dependency (`"peer": true`). It is not declared, so `npm run typecheck` relies on a transitive `tsc`. |
-| Pipeline | `src/basic-rag/`, 18 files, 1,099 lines. Indexing: load → clean → section-aware chunk → embed → upsert. Querying: embed → dense search in Qdrant plus in-memory BM25 → RRF k=60 → top 5 → OpenAI Responses API answer. |
+| Pipeline | `src/papertrail/`, 18 files, 1,099 lines. Indexing: load → clean → section-aware chunk → embed → upsert. Querying: embed → dense search in Qdrant plus in-memory BM25 → RRF k=60 → top 5 → OpenAI Responses API answer. |
 | Corpus | 4 Wikipedia-style bios in `src/docs/*.txt` (180 KB, 270 chunks, max 1,476 chars). |
 | Models | Embeddings: OpenAI `text-embedding-3-small`, 1536-d. Generation: OpenAI Responses API, model `gpt-6-luna` (to be replaced). |
-| Vector DB | Qdrant Cloud. The collection `testData` **does not exist** (the owner deleted it), so a re-index is needed. |
+| Vector DB | Qdrant Cloud. The old `testData` collection was deleted by the owner. The baseline now writes to a collection named `papertrail` (`COLLECTION_NAME` in `config.js`), which does not exist yet, so a re-index is needed. |
 | Scripts | `index`, `query` (both paid; not run since the changes), `eval:bm25` (local), `typecheck`, and a placeholder `test`. |
 | Not present | Tests, lint, CI, API server, UI, PDF support, Ollama. |
 | Legacy | `src/qdrant_demo/*.ts`: an older, unrelated demo. `tsconfig` includes it, and it fails on a second run because it calls `createCollection` without checking first. |
@@ -219,7 +221,7 @@ The diagram shows the end state after Step 2. In Step 1 the query path is the **
 
 ### 5.2 Module plan
 
-Code stays under `src/basic-rag/` to keep churn low (D17). New subfolders group the code by concern.
+Code lives under `src/papertrail/` (renamed from `src/basic-rag/` on 2026-12-15, D17). New subfolders group the code by concern.
 
 | Path | Status | Change |
 |---|---|---|
@@ -326,7 +328,7 @@ Values come from `config.js`, and some can be overridden by environment variable
 | D14 | UI | One static `public/index.html` + vanilla ES modules, no build step | React/Vite | Minimal, nothing to maintain, enough for clickable citations | Default pending confirmation |
 | D15 | Tests | `vitest` 5.1.2 (supports Node ≥ 26) | `node:test` | Fast, familiar, good mocking | Default pending confirmation |
 | D16 | Cache store | Append-only JSONL per cache kind | `node:sqlite` (whether it is still experimental on Node 26 is UNVERIFIED) | No dependency, easy to inspect | Default pending confirmation |
-| D17 | Code location | Keep `src/basic-rag/` and add subfolders | Rename to `src/rag/` | Least churn today. Can be renamed in Step 4 (Q10). | Default pending confirmation |
+| D17 | Code location | `src/papertrail/` (renamed from `src/basic-rag/` to match the project name), with subfolders added | Keep `src/basic-rag/`; `src/rag/` | Matches the project name everywhere. | Decided (2026-12-15) |
 
 ---
 
@@ -377,7 +379,7 @@ Verified on 2026-12-15 through the arXiv API (metadata), the OAI-PMH `<license>`
 `scripts/download-papers.js` (`npm run data:download`) MUST:
 1. Read the manifest. With `--refresh-meta`, make **one** batched arXiv API call (`https://export.arxiv.org/api/query?id_list=<ids>&max_results=20`).
 2. Download PDFs **one at a time** from `https://export.arxiv.org/pdf/<id>v<N>`, waiting **at least 3.5 s plus random jitter** between requests. The arXiv ToU minimum is 1 request per 3 s on a single connection ([ToU](https://info.arxiv.org/help/api/tou.html)). Never use `Promise.all`.
-3. Send a descriptive User-Agent with no personal email, for example `rag-pipeline-dataset/1.0 (+https://github.com/<owner>/rag-pipeline)`.
+3. Send a descriptive User-Agent with no personal email, for example `papertrail-dataset/1.0 (+https://github.com/<owner>/Paper-Trail)`.
 4. Retry at most 3 times with exponential backoff on 429 or 5xx, honouring `Retry-After`.
 5. Check the `%PDF-` magic bytes and the manifest `sha256`. Skip existing files whose hash matches, so a re-run makes **0** network requests.
 6. Write to `data/pdfs/<id>v<N>.pdf`.
@@ -502,8 +504,8 @@ Rules for every step:
 | 0.4 | Check the Qdrant Cloud free cluster is **active** (not suspended) and note its **server version** (Cloud console, or `GET /` → `version`). Below 1.16: no parameterised RRF `k` (use `{fusion: "rrf"}`). Below 1.17: no weighted RRF. Below 1.15.2: no server-side BM25. | Cluster shows Running; version noted |
 | 0.5 | Check the OpenAI API account has prepaid credit (Usage/Billing on platform.openai.com). The API is billed separately from ChatGPT Plus. | Credit > $1 |
 | 0.6 | Add `.claude/settings.local.json`, `data/pdfs/`, `data/text/`, `data/chunks/`, `.cache/` and `results/**/tmp` to `.gitignore`. | `git check-ignore -v .env .claude/settings.local.json` shows both |
-| 0.7 | **First commit** of the current state: `git add -A && git status` (confirm `.env` is NOT listed), then commit with `chore: initial commit of basic RAG pipeline (Wikipedia bios)` and `git tag step-0`. | `git log --oneline` shows 1 commit; `git ls-files \| grep -c '^.env$'` prints 0 |
-| 0.8 | Create a GitHub repo and push (needed for CI in Step 3). It can stay private until Step 4. | `git remote -v` |
+| 0.7 | **Done** (2026-12-15): first commit `a6472fb` "Initial commit: hybrid RAG baseline and PRD", with `.env` confirmed NOT committed. `git tag step-0` is still to do. | `git log --oneline` shows the commit; `git ls-files \| grep -c '^.env$'` prints 0 |
+| 0.8 | **Done** (2026-12-15): GitHub repo `ahsanjaved850/Paper-Trail` created and `main` pushed (needed for CI in Step 3). It can stay private until Step 4. | `git remote -v` |
 
 ### Step 1: Ollama, PDF dataset and full baseline eval (agent, up to 4.5 h including ~1.5 h of owner time)
 
@@ -550,7 +552,7 @@ Rules for every step:
 | A1.11 | STRETCH: `npm run eval:canaries` | Canary detection rate printed and saved |
 | A1.12 | `npm run typecheck` and `npm run eval:bm25` | Both exit 0; `typescript` appears in `package.json` devDependencies |
 | A1.13 | `npm run spend` | Total so far ≤ $0.05, including query embeddings |
-| A1.14 | `grep -n 'tuned on dev' src/basic-rag/config.js` | Matches for both `BM25_MIN_SCORE` and `DENSE_SCORE_THRESHOLD` |
+| A1.14 | `grep -n 'tuned on dev' src/papertrail/config.js` | Matches for both `BM25_MIN_SCORE` and `DENSE_SCORE_THRESHOLD` |
 
 **Verification:** the owner runs A1.1–A1.14, opens 5 random `per_question.jsonl` answers to check that the citations point at the right passages, and confirms `git status` shows no PDFs, text files or `.env`.
 
@@ -591,7 +593,7 @@ Rules for every step:
 | A2.5 | R3 generation and judge | Faithfulness, correctness, refusal rates and latency p50/p95 are present |
 | A2.6 | Reranker latency | p50 for 20 passages recorded (expected ~1.5 s) |
 | A2.7 | Collections in Qdrant | ≤ 6; `npm run qdrant:cleanup -- --dry-run` lists the extras |
-| A2.8 | `grep -n 'tuned on dev' src/basic-rag/config.js` | Also matches `RERANK_MIN_SCORE` |
+| A2.8 | `grep -n 'tuned on dev' src/papertrail/config.js` | Also matches `RERANK_MIN_SCORE` |
 | A2.9 | `npm run typecheck`, `npm run eval:bm25` | exit 0 |
 | A2.10 | `npm run spend` | Total for the day so far ≤ $0.10 (≤ $0.20 if E1 ran) |
 
@@ -811,7 +813,7 @@ Prices come from config (`EMBED_PRICE_PER_1M_USD`). If OpenAI changes a price, u
 | Q7 | Add a Qdrant keep-alive cron (GitHub Actions, needs a repo secret)? | Not today; decide before deployment | Yes now | Before deployment |
 | Q8 | `src/qdrant_demo` | Delete it (git history keeps it after Step 0) | Exclude it from `tsconfig`; move it to `examples/` | Step 3 |
 | Q9 | Public demo corpus | Snippets + arXiv links, **and** restrict to the CC BY / CC0 subset | Snippets only | Before deployment |
-| Q10 | Rename `src/basic-rag/` → `src/rag/`? | Keep the name today; optional in Step 4 | Rename in Step 1 | Step 4 |
+| Q10 | ~~Rename the code folder?~~ **Resolved:** renamed `src/basic-rag/` → `src/papertrail/` on 2026-12-15 (D17). | — | — | Done |
 | Q11 | Make the repo public? | After Step 4 review | Earlier | Step 4 |
 | Q12 | Install vitest in Step 1 for metric and spend tests? | Yes, as a SHOULD | Wait until Step 3 | Step 1 |
 

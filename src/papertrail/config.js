@@ -32,7 +32,7 @@ export const DOCUMENTS = [
 }));
 
 // Qdrant
-export const COLLECTION_NAME = "testData";
+export const COLLECTION_NAME = "papertrail";
 
 // OpenAI models
 export const EMBEDDING_MODEL = "text-embedding-3-small";
