@@ -85,6 +85,8 @@ Sets up everything the parallel tasks share, so they never edit the same file.
 
 ## Wave A (up to 4 terminals)
 
+**Status: done** (2026-12-15). The 20 PDFs are downloaded and verified; see [STATUS.md](STATUS.md).
+
 ### A1 Dataset (~40 min, network: arXiv)
 
 **Owns:** `data/papers.manifest.json`, `src/papertrail/ingest/manifest.js`, `scripts/download-papers.js`, `test/manifest.test.js`.

@@ -1,21 +1,73 @@
+// Format the chunks sent to the LLM as numbered passages (SYSTEM_DESIGN §6.3):
+//
+//   [1] (Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection, §3 Self-RAG › 3.1 Problem Formalization, p. 4)
+//   <chunk text>
+//
+// The model cites passages by these numbers; citations.js maps each [n] back to chunks[n - 1]. Pass the
+// chunks in the same order to both functions.
+
 /**
- * Format retrieved chunks into one context string for the LLM prompt.
- * Each chunk is labelled with its file path and 1-based paragraph number so the model can cite it,
- * plus the document title and section (when known) so it knows who and what the chunk is about.
- *
- * @param {Array<{ payload: Record<string, any> }>} chunks - Chunks to include, in order; each payload has
- *   `filePath`, `paragraphIndex` and `text`, and (since prepareChunks) `title` and `section`.
- * @returns {string} The chunks joined with blank lines.
+ * Papers cite their own references as "[12]", "[3, 7]" or "[4–6]". Left alone, the model may copy them and
+ * they would look like context citations, so they are rewritten as "(ref. 12)". Only digit groups are
+ * touched; other bracketed text stays.
+ * @param {string} text
+ * @returns {string}
  */
-export function buildContext(chunks) {
-    return chunks.map((chunk) => {
-        const { filePath, paragraphIndex, text, title, section } = chunk.payload;
-        const about = [title, section].filter(Boolean).join(" — ");
-        return `File: ${filePath} - Paragraph ${paragraphIndex + 1}${about ? ` (${about})` : ""}: ${text}`;
-    }).join("\n\n");
+export function neutralizeBracketNumbers(text) {
+    return text.replace(/\[(\s*\d+(?:\s*[,;–—-]\s*\d+)*\s*)\]/g, (_, inner) => `(ref. ${inner.trim()})`);
 }
 
-// Paragraph numbers are each chunk's real position in its file (paragraphIndex + 1), not its rank in the list:
-//  `File: src/docs/altman.txt - Paragraph 2 (Sam Altman): Altman attended Stanford University for two years.....`
-//  `File: src/docs/jason.txt - Paragraph 26 (Jason Statham — Personal life): Statham has been in a relationship with ... He holds a black belt in karate.`
-//  `File: src/docs/musk.txt - Paragraph 11 (Elon Musk — Education): Musk arrived in Canada in June 1989.....`
+/**
+ * "p. 4" for one page, "pp. 4–5" for a range; "" when no page is known.
+ * @param {number | undefined} pageStart
+ * @param {number | undefined} pageEnd
+ * @returns {string}
+ */
+export function formatPages(pageStart, pageEnd) {
+    if (!Number.isFinite(pageStart)) return "";
+    return Number.isFinite(pageEnd) && pageEnd !== pageStart ? `pp. ${pageStart}–${pageEnd}` : `p. ${pageStart}`;
+}
+
+/**
+ * Label of one passage: "(Title, §Section, p. X)", leaving out the parts that are missing.
+ * @param {import("./types.js").ChunkPayload} payload
+ * @returns {string}
+ */
+export function passageLabel(payload) {
+    const parts = [
+        payload.title?.trim(),
+        payload.section?.trim() ? `§${payload.section.trim()}` : "",
+        formatPages(payload.pageStart, payload.pageEnd),
+    ].filter(Boolean);
+    return parts.length > 0 ? `(${parts.join(", ")})` : "";
+}
+
+/**
+ * LEGACY: the 4-bio .txt payload (filePath + paragraphIndex), still used by the old query.js until C1
+ * replaces it with pipeline.js. C1 can delete this branch.
+ * @param {import("./types.js").LegacyChunkPayload} payload
+ * @returns {string}
+ */
+function formatLegacy(payload) {
+    const {filePath, paragraphIndex, text, title, section} = payload;
+    const about = [title, section].filter(Boolean).join(" — ");
+    return `File: ${filePath} - Paragraph ${paragraphIndex + 1}${about ? ` (${about})` : ""}: ${text}`;
+}
+
+/**
+ * Build the context string for the answer prompt.
+ *
+ * @param {Array<{ payload: import("./types.js").ChunkPayload | import("./types.js").LegacyChunkPayload | Record<string, any> }>} chunks
+ *   The chunks to send (usually the top FINAL_TOP_K RankedResults), best first. Paper payloads
+ *   (ChunkPayload) are numbered; legacy .txt payloads (with `filePath`) keep the old format.
+ * @returns {string} One numbered passage per chunk, separated by blank lines.
+ */
+export function buildContext(chunks) {
+    return chunks.map((chunk, i) => {
+        const payload = /** @type {any} */ (chunk.payload);
+        if (payload.filePath !== undefined && payload.paperId === undefined) return formatLegacy(payload);
+        const label = passageLabel(payload);
+        const text = neutralizeBracketNumbers(String(payload.text ?? "").trim());
+        return `[${i + 1}]${label ? ` ${label}` : ""}\n${text}`;
+    }).join("\n\n");
+}

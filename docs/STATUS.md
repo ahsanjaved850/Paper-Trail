@@ -44,7 +44,7 @@ Run as waves of parallel tasks: [STEP1_PLAN.md](STEP1_PLAN.md).
 | Wave | Task | Status |
 |---|---|---|
 | 0 | 1.0 Foundation | ✅ 2026-12-15 |
-| A | A1 Dataset · A2 Embeddings + spend · A3 LLM + answer contract · A4 Eval metrics | Not started |
+| A | A1 Dataset · A2 Embeddings + spend · A3 LLM + answer contract · A4 Eval metrics | ✅ 2026-12-15 |
 | B | B1 PDF ingest · B2 Judge + generation checks | Not started |
 | C | C1 Integration · C2 Golden set | Not started |
 | D | Baseline eval run | Not started |
@@ -58,9 +58,24 @@ Run as waves of parallel tasks: [STEP1_PLAN.md](STEP1_PLAN.md).
 - `types.js`: the shared shapes every task codes against. `ingest/normalizeText.js`: the shared normaliser.
 - Checks: `npm run typecheck` exit 0; `npm test` 17/17 pass; `npm run eval:bm25` unchanged (hit@1 7/12, hit@5 11/12); all old modules import without keys.
 
+### Wave A: done
+
+Four terminals in parallel; every task stayed inside the files it owns.
+
+| Task | Checks |
+|---|---|
+| A1 Dataset | Manifest: 20 papers (384 pages) + 3 reserves. **A1.1 ✅** `npm run data:download`: 20 PDFs (23 MB, gitignored), every page count matches, sha256 recorded in the manifest; second run: 0 network requests. Reserves not downloaded. |
+| A2 Embeddings, cache, spend | `npm run spend` → $0.00. Tests (mocked OpenAI, no paid calls) prove a ledger line on every `embed()` call, refusal of unpriced models, the per-run cap and the daily hard stop. |
+| A3 LLM + answer contract | `health()` → exactly `Ollama not reachable at <host>` when down, and a `run: ollama pull` hint for a missing model. `RUN_INTEGRATION=1`: 2 real `qwen3.5:9b-q4_K_M` calls return valid JSON (loaded with `num_ctx` 8192). |
+| A4 Eval metrics | Retrieval metrics on hand-computed toy rankings. `eval:validate` on a hand-made 1-paper corpus: schema-only and full mode pass; a made-up quote and an `absent_terms` hit each fail with a clear message, exit 1. |
+
+Whole wave: `npm run typecheck` exit 0; `npm test` 222 passed, 2 skipped (the real-Ollama tests, which pass with `RUN_INTEGRATION=1`); `npm run eval:bm25` unchanged.
+
+Coordinator fix: `tsconfig.json` gets `skipLibCheck: true`. `unpdf`'s own type files reference the optional `@napi-rs/canvas` add-on (page rendering, not used), which broke the typecheck. Our code is still fully checked.
+
 ## Not done
 
-- Nothing in Step 0. Step 1: waves A–D.
+- Step 1: waves B–D.
 
 ## Known issues
 

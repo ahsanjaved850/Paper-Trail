@@ -24,7 +24,7 @@ npm run index       # PAID + network: embed the docs and upsert them into Qdrant
 npm run ask         # PAID + network until C1: the example question in src/papertrail/query.js
 ```
 
-Step 1 scripts that point at files not written yet (they fail until their task lands): `data:download` (A1), `spend` (A2), `ingest:stats` (B1), `eval:validate` (A4), `eval` and `report` (D). Run `node --check <file>` for a quick syntax check.
+Also working: `npm run data:download` (network: arXiv; re-runs make 0 requests), `npm run spend` (ledger total), `npm run eval:validate [-- --schema-only]`. Not written yet: `ingest:stats` (B1), `eval` and `report` (D). Run `node --check <file>` for a quick syntax check.
 
 ## Stack
 
@@ -96,7 +96,7 @@ docs/STEP1_PLAN.md      Step 1 split into waves of parallel tasks, with the file
 ## Next steps
 
 - **Step 0: done.** Committed as `456b4f4`, tagged `step-0` and pushed. Details in [docs/STATUS.md](docs/STATUS.md).
-- **Step 1:** Ollama answers, the PDF dataset, a golden test set, the full baseline eval (PRD §9, Step 1). Run it as the waves in [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md): 0 (foundation) → A (4 parallel tasks) → B (2) → C (2) → D (eval run), with a commit after each verified wave. **Wave 0 is done** (not committed yet); Wave A is next.
+- **Step 1:** Ollama answers, the PDF dataset, a golden test set, the full baseline eval (PRD §9, Step 1). Run it as the waves in [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md): 0 (foundation) → A (4 parallel tasks) → B (2) → C (2) → D (eval run), with a commit after each verified wave. **Waves 0 and A are done** (the 20 PDFs are in `data/pdfs/`); Wave B (B1 PDF ingest, B2 judge) is next.
 - **Steps 2–4:** retrieval upgrades and ablation table → API and UI → presentation.
 
 Each step in PRD §9 has MUST/SHOULD/STRETCH items, acceptance checks you can run, and its own commit.
