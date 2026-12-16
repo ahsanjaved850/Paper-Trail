@@ -11,6 +11,7 @@ import {
     REFUSAL_SENTENCE,
     RERANKER_DTYPE,
     RERANKER_MODEL,
+    RERANK_MIN_SCORE,
     RERANK_TOP_N,
     REWRITE_PROMPT_VERSION,
     RRF_K,
@@ -308,8 +309,8 @@ describe("resolveConfig: Step 2 configs", () => {
         expect(pick("R1q")).toEqual({...base, retrievers: ["sparse"], fusion: null, reranker: null, rerankTopN: null, rerankMinScore: null});
         expect(pick("R2n")).toEqual({...base, retrievers: ["dense", "sparse"], fusion: "qdrant_rrf", reranker: null, rerankTopN: null, rerankMinScore: null});
         expect(pick("R2-t")).toEqual(pick("R2n"));
-        expect(pick("R3")).toEqual({...base, retrievers: ["dense", "sparse"], fusion: "qdrant_rrf", reranker, rerankTopN: RERANK_TOP_N, rerankMinScore: null});
-        expect(pick("R4")).toEqual({...base, retrievers: ["dense", "sparse"], fusion: "qdrant_rrf", reranker, rerankTopN: RERANK_TOP_N, rerankMinScore: null, multiQueryN: MULTI_QUERY_N, rewritePromptVersion: REWRITE_PROMPT_VERSION});
+        expect(pick("R3")).toEqual({...base, retrievers: ["dense", "sparse"], fusion: "qdrant_rrf", reranker, rerankTopN: RERANK_TOP_N, rerankMinScore: RERANK_MIN_SCORE});
+        expect(pick("R4")).toEqual({...base, retrievers: ["dense", "sparse"], fusion: "qdrant_rrf", reranker, rerankTopN: RERANK_TOP_N, rerankMinScore: RERANK_MIN_SCORE, multiQueryN: MULTI_QUERY_N, rewritePromptVersion: REWRITE_PROMPT_VERSION});
     });
 
     it("R2-t is R2n with both thresholds off (null); every other config keeps the tuned thresholds", () => {
@@ -342,7 +343,8 @@ describe("resolveConfig: Step 2 configs", () => {
         const h = configHash(resolveConfig("R3"));
         expect(configHash(resolveConfig({id: "R3", rerankMinScore: -2}))).not.toBe(h);
         expect(configHash(resolveConfig({id: "R3", rerankTopN: 10}))).not.toBe(h);
-        expect(configHash(resolveConfig({id: "R3", rerankMinScore: null}))).toBe(h); // null is the default
+        expect(configHash(resolveConfig({id: "R3", rerankMinScore: RERANK_MIN_SCORE}))).toBe(h); // the tuned value is the default
+        expect(configHash(resolveConfig({id: "R3", rerankMinScore: null}))).not.toBe(h); // null (rule off) is a different config
         expect(configHash(resolveConfig({id: "R4", multiQueryN: 2}))).not.toBe(configHash(resolveConfig("R4")));
     });
 
@@ -374,7 +376,8 @@ describe("retrievalRefusal", () => {
         expect(retrievalRefusal(r3, [])).toBe("thresholds");
         expect(retrievalRefusal(r3, [item(-0.01), item(-3)])).toBe("rerank_min_score");
         expect(retrievalRefusal(r3, [item(0), item(-3)])).toBeNull(); // at the minimum passes
-        expect(retrievalRefusal(resolveConfig("R3"), [item(-9)])).toBeNull(); // RERANK_MIN_SCORE null: rule off
+        expect(retrievalRefusal(resolveConfig("R3"), [item(-9)])).toBe("rerank_min_score"); // the tuned RERANK_MIN_SCORE applies by default
+        expect(retrievalRefusal(resolveConfig({id: "R3", rerankMinScore: null}), [item(-9)])).toBeNull(); // null: rule off
         expect(retrievalRefusal(resolveConfig("R2n"), [item(-9)])).toBeNull(); // no reranker
     });
 });
@@ -542,10 +545,10 @@ describe("retrieve/ask: R3 (R2n + cross-encoder)", () => {
         expect(r.refusedBy).toBe("rerank_min_score");
     });
 
-    it("with RERANK_MIN_SCORE null (the default until Wave C) a very low rerank score still reaches the LLM", async () => {
+    it("with rerankMinScore null (the rule switched off) a very low rerank score still reaches the LLM", async () => {
         const qdrant = await hybridQdrant();
         const llm = fakeLLM();
-        const res = await ask("How does Self-RAG decide when to retrieve?", {id: "R3", ...DENSE_ONLY}, {llm, qdrant, embedder: fakeEmbedder(), reranker: fakeReranker(() => -10)});
+        const res = await ask("How does Self-RAG decide when to retrieve?", {id: "R3", ...DENSE_ONLY, rerankMinScore: null}, {llm, qdrant, embedder: fakeEmbedder(), reranker: fakeReranker(() => -10)});
         expect(llm.generate).toHaveBeenCalledTimes(1);
         expect(res.trace.retrieval.refused_by).toBeNull();
     });

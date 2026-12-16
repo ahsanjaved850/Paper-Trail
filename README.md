@@ -4,13 +4,13 @@
 
 PaperTrail is a Retrieval-Augmented Generation (RAG) project in Node.js. It answers questions about 20 research papers on RAG, cites the exact paper and page behind every claim, and says "I don't know" when the papers don't contain the answer. Retrieval and answer quality are measured against a hand-checked test set, not judged by eye.
 
-> **Work in progress.** Step 1 is finished: the 20 papers are indexed in Qdrant, `npm run ask` answers with page-level citations from a local model, a 40-question golden test set is written and reviewed, and the first baseline is measured (below). Step 2 (retrieval upgrades) is next. The full plan is in [docs/PRD.md](docs/PRD.md); progress is logged in [docs/STATUS.md](docs/STATUS.md).
+> **Work in progress.** Steps 1 and 2 are finished: the 20 papers are indexed in Qdrant, `npm run ask` answers with page-level citations from a local model, a 40-question golden test set is written and reviewed, the baseline is measured, and an ablation of 8 retrieval configs (native Qdrant hybrid search, a cross-encoder reranker, multi-query) is measured against it (below). Step 3 (API and web UI) is next. The full plan is in [docs/PRD.md](docs/PRD.md); progress is logged in [docs/STATUS.md](docs/STATUS.md).
 
 ## Design in brief
 
 - **Corpus:** 20 arXiv papers about RAG and retrieval (RAG, REALM, DPR, ColBERTv2, Self-RAG, RAPTOR, GraphRAG and more), pinned to exact versions. 384 pages, about 278k tokens of cleaned text.
 - **Chunking (`section_v1`):** PDF text is cleaned (running headers, page numbers, arXiv stamps and the reference list removed; words broken across lines re-joined), then split into paragraphs of 150–1,500 characters. Each chunk knows its section heading, its page span and its exact character offsets, so a citation can point to the page. The corpus gives 1,091 chunks.
-- **Retrieval:** hybrid search, combining dense vectors (OpenAI `text-embedding-3-small` in Qdrant) and BM25 keyword search, merged with Reciprocal Rank Fusion (k = 60).
+- **Retrieval (default R3):** native hybrid search in Qdrant, combining dense vectors (OpenAI `text-embedding-3-small`) and sparse BM25 vectors in one query, merged with Reciprocal Rank Fusion (k = 60). A local cross-encoder (`bge-reranker-base`, quantised, through `@huggingface/transformers`) then re-sorts the top 20, and the top 5 go to the model. When even the best passage scores too low, the question is refused without calling the model.
 - **Answers:** a local model through Ollama (`qwen3.5:9b`), constrained to JSON. It may only use the retrieved passages and must cite them as `[n]`; any citation that doesn't point to a retrieved passage is stripped and counted.
 - **Evaluation:** 40 golden questions (32 answerable, 8 deliberately unanswerable) with verbatim evidence quotes. Retrieval metrics: hit@k, evidence recall@k, MRR@10, nDCG@10. Answer metrics: citation validity, correct and false refusals, plus faithfulness and correctness scored by a local judge model from a different family (`gemma4:12b`). A judge failure is recorded as an error, never as a score of 0.
 - **Cost:** embeddings are the only paid API. Embedding the whole corpus cost **$0.006** (measured: 1,091 chunks, 302,934 tokens), and re-indexing costs $0.00 thanks to the embedding cache. A spend guard logs every call, caps each indexing run at $0.25 and stops all paid calls after $1.00 in a day. Answers and judging run locally for free.
@@ -26,11 +26,11 @@ The target architecture is in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).
 | 1 | Pipeline integration: papers indexed, hybrid retrieval, cited answers | ✅ Done |
 | 1 | Golden test set: 40 human-written questions with verbatim evidence, reviewed | ✅ Done |
 | 1 | First measured baseline (R0 / R1m / R2) | ✅ Done |
-| 2 | Retrieval upgrades (reranker and others), with an ablation table | Next |
-| 3 | API and web UI | Planned |
+| 2 | Native Qdrant hybrid search, cross-encoder reranker, multi-query, and an ablation table | ✅ Done |
+| 3 | API and web UI | Next |
 | 4 | Write-up and presentation | Planned |
 
-Step 1 ran as waves of parallel tasks, each verified before the next started ([docs/STEP1_PLAN.md](docs/STEP1_PLAN.md)). Its finished state is tagged `step-1`.
+Steps 1 and 2 ran as waves of parallel tasks, each verified before the next started ([docs/STEP1_PLAN.md](docs/STEP1_PLAN.md), [docs/STEP2_PLAN.md](docs/STEP2_PLAN.md)). Their finished states are tagged `step-1` and `step-2`.
 
 ## Baseline results (Step 1)
 
@@ -44,7 +44,26 @@ Test split: 24 answerable questions for retrieval, 30 questions in all for answe
 
 - **Retrieval:** dense-only beats the hybrid on evidence recall@5 (paired bootstrap, 95% CI +0.007 to +0.181). No other difference is statistically clear with 24 questions. Plain RRF does not improve the top 5 on this set; Step 2 tests a reranker and other fixes.
 - **Answers (R2, local `qwen3.5:9b`):** citation validity 100%, a gold passage cited in 70.8% of answers, all 6 unanswerable questions refused, none of the 24 answerable ones refused, median end-to-end time 13 s.
-- **Judge (`gemma4:12b`):** faithfulness 0.983, correctness 0.604, 0 judge errors. The judge has not yet been checked against human labels, so only relative comparisons between configs are claimed. These scores used a 8,192-token judge context; the judge now runs at 4,096, so Step 2 re-judges this baseline before comparing.
+- **Judge (`gemma4:12b`):** faithfulness 0.983, correctness 0.604, 0 judge errors. The judge has not yet been checked against human labels, so only relative comparisons between configs are claimed. These scores used an 8,192-token judge context; re-judged at 4,096 in Step 2, every score and verdict came out identical.
+
+## Retrieval ablation (Step 2)
+
+Same test split (24 answerable questions, 30 in all), one change per config, each compared with R2 by a paired bootstrap (95% CI). The reranker's refusal threshold was tuned on the dev split only. Full table: [results/ablation-2026-12-16/results.md](results/ablation-2026-12-16/results.md).
+
+| Config | What changes | hit@5 | Evidence recall@5 | Δ EvR@5 vs R2 [95% CI] | Retrieval p50 |
+|---|---|---|---|---|---|
+| R2 | Baseline: dense + in-memory BM25, app-side RRF | 0.708 | 0.535 | — | 244 ms |
+| R0 | Dense only | 0.833 | 0.619 | +0.083 [0.007, 0.181] | 393 ms |
+| R1q | BM25 as Qdrant sparse vectors | 0.667 | 0.481 | −0.055 [−0.196, 0.087] | 238 ms |
+| R2n | Hybrid fused inside Qdrant | 0.708 | 0.535 | +0.000 | 242 ms |
+| R2-t | R2n without score thresholds | 0.708 | 0.535 | +0.000 | 242 ms |
+| **R3 (default)** | R2n + cross-encoder reranker | **0.875** | 0.601 | +0.066 [−0.066, 0.212] | 2,224 ms |
+| R4 | R3 + 3 query rewrites | 0.875 | 0.594 | +0.059 [−0.080, 0.208] | 7,618 ms |
+
+- **Moving search into Qdrant changed nothing:** R1q and R2n give exactly the in-memory results (R1q matches R1m on every metric), so the sparse vectors and server-side fusion reproduce the Step 1 pipeline.
+- **The reranker lifts hit@5** from 0.708 to 0.875 (+0.167, CI [0.042, 0.333]), the only significant gain over R2. On evidence recall@5, the main metric, R3 shows **no significant difference** from R2 (5 better, 15 tied, 4 worse) or from R0, and hit@1, MRR@10 and nDCG@10 do not improve.
+- **Answers, R3 vs R2** (same judge settings): faithfulness 1.000 vs 0.983, correctness 0.648 vs 0.604 (neither difference is significant); a gold passage cited in 87.5% vs 70.8% of answers; all 6 unanswerable questions refused (3 before the model, by the reranker threshold) and no answerable question refused; median end-to-end time 14.4 s vs 13.1 s.
+- **R3 is the default** for its hit@5 gain and its answers, at the cost of about 2 s of reranking per question and about 2 GB of memory. Multi-query (R4) adds 5 s more for no gain.
 
 ## Setup
 
@@ -104,12 +123,16 @@ npm run spend           # total paid API spend from the ledger
 ```bash
 npm run index -- --dry-run   # chunk the papers and print the embedding cost; no API or Qdrant call
 npm run index -- --yes       # embed the chunks (about $0.006 the first time) and store them in Qdrant
-npm run ask -- "How does Self-RAG decide when to retrieve?"   # [--config R0|R1m|R2] [--json]
-npm run eval -- --config R2 --split test   # [--phase retrieve|generate|judge]; retrieval embeds each question once (cached)
+npm run index -- --yes --collection rag_papers__te3s_1536__section_v1__hybrid   # the hybrid (dense + sparse) collection R1q-R4 use; $0.00 once embeddings are cached
+npm run models:download      # the reranker model from Hugging Face (about 280 MB, once)
+npm run ask -- "How does Self-RAG decide when to retrieve?"   # [--config R0|R1m|R2|R1q|R2n|R2-t|R3|R4] [--json]
+npm run eval -- --config R3 --split test   # [--phase retrieve|generate|judge|tune]; retrieval embeds each question once (cached)
+npm run eval:ablation -- --split test      # retrieval for every config, then results/ablation-<date>/results.md
 npm run report                             # render results/<runId>/results.md from summary.json
+npm run qdrant:cleanup                     # list stale collections (dry run; --yes deletes them)
 ```
 
-Indexing is safe to repeat: embeddings come from the disk cache (a second run costs $0.00) and each paper's points are replaced, not duplicated. `ask` retrieves with the chosen config (R0 dense only, R1m BM25 only, R2 hybrid, the default; dense search embeds the question, a tiny paid call) and answers with the local model. Ollama must be running: without it, `ask` stops before any retrieval or paid call. `--json` prints the full result, including the citations and a per-stage timing trace.
+Indexing is safe to repeat: embeddings come from the disk cache (a second run costs $0.00) and each paper's points are replaced, not duplicated. `ask` retrieves with the chosen config (R3, hybrid + reranker, by default; the question's embedding is a tiny paid call) and answers with the local model. Ollama must be running: without it, `ask` stops before any retrieval or paid call. `--json` prints the full result, including the citations and a per-stage timing trace.
 
 ## Project layout
 
@@ -121,22 +144,23 @@ src/
   ingest/                  manifest loader, PDF loading, text cleaning, normaliser, paper chunking
   providers/embedding/     OpenAI embeddings with token counting, batching and a disk cache
   providers/llm/           Ollama provider: JSON output, timeouts, one retry on invalid JSON
-  prompts/                 versioned answer and judge prompts
+  providers/rerank/        local cross-encoder reranker (offline once downloaded)
+  prompts/                 versioned answer, judge and query-rewrite prompts
   spendGuard.js, cache.js  spend ledger and caps; generic JSONL cache
   buildContext.js, citations.js   numbered context for the model; citation parsing and checking
-  eval/                    golden-set validation, metrics, judge; run.js (`eval`) and report.js (`report`)
+  eval/                    golden-set validation, metrics, judge; run.js (`eval`), report.js, ablation.js, spotcheck.js
   prepareChunks.js         the one place documents become chunks, for both retrievers
   store/qdrantStore.js     Qdrant collection setup, validation and per-paper upserts
-  retrieval/               dense search, in-memory BM25, Reciprocal Rank Fusion
+  retrieval/               dense search, in-memory BM25, RRF; sparse encoder, Qdrant sparse and hybrid search, query rewrites
   pipeline.js              ask(): health check -> retrieve -> refuse or answer -> citations + trace
   index.js, query.js       the `index` and `ask` commands
   (bio fixtures)           loadDocument, cleanText, chunkingDoc: the 4 sample bios for eval:bm25
-scripts/                   download-papers, ingest-stats, spend
+scripts/                   download-papers, ingest-stats, spend, models-download, qdrant-cleanup
 data/papers.manifest.json  the 20 papers (+ 3 reserves): pinned versions and checksums
 data/eval/golden.v1.json   the 40 golden questions with verbatim evidence quotes
-results/<runId>/           eval outputs: summary.json, per_question.jsonl, results.md
+results/<runId>/           eval outputs: summary.json, per_question.jsonl, results.md; results/ablation-<date>/ the ablation table
 test/                      unit tests
-docs/                      PRD, system design, Step 1 plan, status log
+docs/                      PRD, system design, Step 1 and Step 2 plans, status log
 ```
 
 ## Rules the code keeps

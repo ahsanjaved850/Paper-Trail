@@ -168,7 +168,7 @@ Run as waves of parallel tasks: [STEP2_PLAN.md](STEP2_PLAN.md).
 | 0 | 0.0 Foundation · 0R Re-judge R2 at judge `num_ctx` 4096 | ✅ 2026-12-16 |
 | A | A1 Sparse + hybrid index · A2 Reranker · A3 Multi-query · A4 Cleanup + spot-check | ✅ 2026-12-16 |
 | B | B1 Hybrid retrieval + configs · B2 Eval ablation | ✅ 2026-12-16 |
-| C | Ablation run + best config | Not started |
+| C | Ablation run + best config | ✅ 2026-12-16 (owner signed off) |
 
 ### Wave 0 (foundation + R2 re-judge): done (2026-12-16)
 
@@ -251,6 +251,91 @@ Run as waves of parallel tasks: [STEP2_PLAN.md](STEP2_PLAN.md).
 **Coordinator fix (A4's file):** the spot-check leak guard (`chunkTextsIn`) now checks every per-retriever list, including B1's `fused` (it checked dense, bm25 and sparse by name). One new test. Nothing leaked before: the eval stores no chunk text.
 
 **Wave checks (coordinator):** every changed file belongs to B1 or B2 (plus the fix above); `npm run typecheck` exit 0; `npm test` 737 passed, 7 skipped; `RUN_INTEGRATION=1` ollama + rerank + hybrid + rewrite 153/153; `npm run eval:bm25` hit@1 7/12, hit@5 11/12; `node --check` on every changed file; `npm run eval -- --help` lists all 8 configs and the phases. **Dry ablation over the real Step 1 phase files reproduces the baseline exactly** (R0 EvR@5 +0.083 [0.007, 0.181], 4/19/1; R2 answer row from `2026-12-16-test-r2-judge4096`, num_ctx 4096). No network call, no Ollama model left loaded.
+
+### Wave C (ablation run + best config): done (2026-12-16), signed off by the owner
+
+One terminal. Every number below comes from the run folders named; nothing was copied between runs. The owner approved the Qdrant searches (tune, dev check, test ablation including R4's rewrite embeddings), chose `RERANK_MIN_SCORE` from the sweep and chose the default config.
+
+**1. `RERANK_MIN_SCORE` = −1.45, tuned on dev** (`results/2026-12-16-dev-rerank-tune-7ca476f5/tuning.md`; `npm run eval -- --phase tune --split dev --config R3`; 10 dev questions + 8 invented off-topic probes, no test question; 18 cache-only embedding lookups, $0).
+
+| | Rerank logit |
+|---|---|
+| Lowest top score over the 8 answerable dev questions (q011; also its best gold chunk) | 2.00 |
+| Highest top score over the 7 off-topic probes (spider) | −4.90 |
+| Unanswerable dev q035 / q036 | −3.44 / −1.14 |
+| Hard probe "2018 FIFA World Cup" (its words are in the corpus) | 7.86 |
+
+- Every value from −4.9 to 2.0 keeps every dev metric at the threshold-off value (hit@5 0.875, EvR@5 0.625, EvR@20 0.875); 3.0 and above refuse q011 and q028 (EvR@5 → 0.469). −1.45 is the midpoint (3.45 logits of margin each side). It refuses 7/7 probes (the retriever thresholds alone stop 4/7) and q035 before the LLM; the hard probe is left to the LLM's refusal. Owner-chosen. Reranker p50 1,689 ms per question here. Only 8 answerable dev questions: thin margins.
+- **Dev parity, R1q and R2n** (`results/ablation-2026-12-16-dev/`, `--run-id 2026-12-16-dev-19ebdbff`, 20 Qdrant searches, $0): R1q returns the same ranked lists as R1m (same chunks, same order) on all 10 dev questions; R2n equals R2 on every metric. **`BM25_MIN_SCORE` needs no re-tune for the Qdrant sparse path** (the sparse scores are on the in-memory BM25 scale, as A1 predicted offline).
+- **R2n's RRF is off by one rank from R2's** (found here; B1's file, not changed): Qdrant's server-side RRF counts ranks from 0, so a chunk at rank r scores 1/(60 + r − 1) where the app's `rrf.js` gives 1/(60 + r) (e.g. 1/61 = 0.016393 vs 1/62 = 0.016129 at rank 2 of one list), i.e. R2n behaves like app RRF with k = 59, plus a different tie-break. On test R2n has the same candidate set as R2 on 29/30 questions and the same top-5 order on 29/30, with identical metrics; on dev it changes 3 top-5s (q011, q028, q035; in q011 a tie swap at ranks 5/6 brings a different non-gold chunk into the top 5) and 1 candidate set at rank 20 (q006), all with identical gold grades and metrics. Harmless for the results; worth a sentence in the README if R2n is presented as "the same as R2".
+
+**2. Test ablation** (`results/ablation-2026-12-16/results.md`; `npm run eval:ablation -- --split test --run-id 2026-12-16-test-19ebdbff`). R0, R1m and R2 were reused from the Step 1 phase files (same config hashes, skipped by the planner); R1q, R2n, R2-t, R3 and R4 ran (150 retrievals, 0 errors). New phase files went into the baseline's gitignored `tmp/`. The `RERANK_MIN_SCORE` value changed the R3 and R4 hashes from Wave B's: **R3 `05532fc02b28`, R4 `17d6ebe61c7a`** (R1q `24b38c2fe0bb`, R2n `f7416cd2a431`, R2-t `9e04abce2b3a` unchanged).
+
+n_ret = 24 answerable test questions; Δ = config − R2, paired bootstrap, 10,000 resamples, 95% CI.
+
+| Config | hit@1 | hit@5 | EvR@5 | EvR@20 | MRR@10 | nDCG@10 | Δ EvR@5 vs R2 [95% CI] | W/T/L | Verdict | Refused before LLM (unans.) | Retr. p50 / p95 (ms) | Rerank p50 (ms) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| R0 dense | 0.375 | 0.833 | 0.619 | 0.754 | 0.557 | 0.482 | +0.083 [0.007, 0.181] | 4/19/1 | better than R2 | 1/6 | 393 / 823 | — |
+| R1m BM25 | 0.458 | 0.667 | 0.481 | 0.771 | 0.568 | 0.470 | −0.055 [−0.196, 0.087] | 2/16/6 | no significant difference | 0/6 | 0 / 1 | — |
+| R2 baseline | 0.500 | 0.708 | 0.535 | 0.792 | 0.616 | 0.537 | baseline | — | — | 0/6 | 244 / 247 | — |
+| R1q Qdrant sparse | 0.458 | 0.667 | 0.481 | 0.771 | 0.568 | 0.470 | −0.055 [−0.196, 0.087] | 2/16/6 | no significant difference | 0/6 | 238 / 242 | — |
+| R2n native hybrid | 0.500 | 0.708 | 0.535 | 0.792 | 0.616 | 0.537 | +0.000 [0.000, 0.000] | 0/24/0 | no significant difference | 0/6 | 242 / 245 | — |
+| R2-t no thresholds | 0.500 | 0.708 | 0.535 | 0.792 | 0.616 | 0.545 | +0.000 [0.000, 0.000] | 0/24/0 | no significant difference | 0/6 | 242 / 247 | — |
+| R3 + reranker | 0.417 | 0.875 | 0.601 | 0.792 | 0.609 | 0.518 | +0.066 [−0.066, 0.212] | 5/15/4 | no significant difference | 3/6 | 2,224 / 2,466 | 1,843 |
+| R4 multi-query + reranker | 0.417 | 0.875 | 0.594 | 0.792 | 0.608 | 0.516 | +0.059 [−0.080, 0.208] | 5/15/4 | no significant difference | 2/6 | 7,618 / 9,402 | 1,890 |
+
+- No config refused an answerable question before the LLM. R3 hit@5 vs R2: +0.167 [0.042, 0.333], 4/20/0 (better than R2, the only R3 metric whose CI excludes 0). Paper hit@5 is 1.000 for R2, R2n, R2-t and R3.
+- **R3 vs R0** (computed with `report.js`'s `pairedBootstrap` over the same phase files, not in the ablation table): EvR@5 −0.017 [−0.135, 0.111], hit@5 +0.042 [−0.083, 0.167], EvR@20 +0.037 [−0.035, 0.110]: no significant difference on any retrieval metric.
+- **R4 adds nothing over R3** on this set (EvR@5 0.594 vs 0.601) at 3.4× R3's retrieval time (qwen rewrites: p50 5.0 s, 3.8–9.8 s per question in this run); 30 new rewrite-embedding requests cost $0.000028.
+- **Memory, test ablation retrieval** (own sampler, 5 s, kernel pressure level): 64 samples, normal 61, warn 3 (during R4, qwen + reranker loaded together), free min 23%, swap peak 1.7 GB. qwen unloaded afterwards.
+
+**3. R3 generation and judge on test** (run `2026-12-16-test-19ebdbff`: `--config R3 --phase generate`, then `--phase judge` as a separate process; judge `num_ctx` 4096, the same as 0R's R2 re-judge; Chrome was not running for either phase).
+
+| | R2 (`2026-12-16-test-r2-judge4096`) | R3 | R3 − R2, paired bootstrap [95% CI], W/T/L |
+|---|---|---|---|
+| Faithfulness (fully faithful) | 0.983 (91.7%) | 1.000 (100.0%) | +0.017 [0.000, 0.042], 2/22/0: no significant difference |
+| Correctness | 0.604 | 0.648 | +0.043 [−0.066, 0.155], 6/14/4: no significant difference |
+| Citation validity / presence | 100.0% / 95.8% | 100.0% / 95.8% | |
+| Gold cited | 70.8% | 87.5% | |
+| Correct refusal / false refusal | 100.0% / 0.0% | 100.0% / 0.0% | |
+| LLM calls / refused before LLM | 30 / 0 | 27 / 3 (q033, q034, q037: rerank threshold) | |
+| E2E p50 / p95 (s) | 13.1 / 18.0 | 14.4 / 19.0 | +0.28 s [−1.19, 1.58] |
+| judge_error | 0 | 0 | |
+
+- Generation: 30/30, 27 new LLM calls (0 cache hits), qwen unloaded. Judge: 30/30, 47 new calls + 1 cache hit, gemma unloaded; refusals skipped by design.
+- **A2.5 passes:** faithfulness, correctness, refusal rates and E2E p50/p95 are recorded for R3.
+- **Memory (the eval's own monitor):** generate: worst yellow, 71 samples (green 13, yellow 58), free min 17%, median 19%, swap 1.7 → 5.2 GB. **Judge: worst red for the first time** (1 red sample of 263; green 23, yellow 239), free min **5%**, median 14%, swap 3.1 → **13.2 GB** peak → 10.4 GB. The judge is deterministic (temperature 0, seed 7, 0 judge errors), so this slowed the run (~22 min) without changing outputs, but it is the closest the 12B judge has come to the limit. Chrome was closed, so the e4b fallback (Known issues) is the remaining lever if a red episode lasts.
+- **The rebuilt baseline summary keeps every Step 1 number:** generate/judge rebuilt `2026-12-16-test-19ebdbff/summary.json`, `per_question.jsonl` and `results.md` (owner's choice of folder). Diffed against a copy taken before Wave C (byte-identical to git HEAD): all 90 old `per_question.jsonl` lines are byte-identical, and the R0/R1m/R2 summary blocks differ only in new schema fields (`by_rule` refusal counts, `rerank_ms: null`, `rewrite_ms: null`, R2's `replay` label, a longer latency note); at the top level `models.rerank` was added and `updated_at` and `spend_total_usd` (0.00608 → 0.00610814) changed. That folder's `results.md` judge header prints R2's num_ctx 8192 for the folder, although R3 was judged at 4096: compare R2 and R3 answers in the ablation table, which takes R2 from the 4096 re-judge and labels num_ctx per row.
+
+**4. Default config: `RETRIEVAL_CONFIG` = R3** (owner's choice). On the primary metric, R3 shows **no significant difference** from R2 (EvR@5 +0.066 [−0.066, 0.212]) or from R0. R0 is the only config that beats R2 with a CI excluding 0 (+0.083 [0.007, 0.181]), but it was never generated or judged. R3 was chosen for its hit@5 gain over R2 (significant), the best measured answers (no significant difference, but faithfulness 1.000, correctness 0.648, gold cited 87.5%) and the reranker refusing off-topic and some unanswerable questions before the LLM with no false refusals. Cost: retrieval p50 2.2 s instead of 0.24 s (E2E +1.3 s at p50) and ~2 GB RAM for the reranker. Note the choice is made on the test split, as STEP2_PLAN C.4 says; with n_ret = 24 one question moves a rate by ~0.04.
+
+**Checks:**
+
+| # | Result |
+|---|---|
+| A2.3 | **Pass.** R1m hit@5 0.667 vs R1q 0.667 on test (0.0 points); same candidate set on 30/30 test questions and the same 20-long list on 29/30; dev identical on 10/10 |
+| A2.4 | **Pass.** `results/ablation-2026-12-16/results.md` has every MUST row (R0, R1m, R2, R1q, R2n, R3) plus R2-t and R4, n_ret 24, paired-bootstrap CIs and W/T/L vs R2 (EvR@5 in the main table; hit@5, EvR@5, EvR@20, MRR@10 and nDCG@10 in the delta table) |
+| A2.5 | **Pass.** R3 faithfulness 1.000, correctness 0.648, correct refusal 100%, false refusal 0%, E2E p50 / p95 14.4 / 19.0 s |
+| A2.6 | **Pass.** Reranker p50 1,843 ms (R3 test), 1,890 ms (R4 test), 1,689 ms (dev tune); Wave A's benchmark 1,575 ms |
+| A2.7 | **Pass** (coordinator, owner-approved read, 2026-12-16). `npm run qdrant:cleanup -- --dry-run`: 4 collections (`items`, `testData` protected; dense and hybrid in use), 0 stale, nothing deleted |
+| A2.8 | **Pass.** `grep -n 'tuned on dev' src/config.js` matches `RERANK_MIN_SCORE = -1.45; // tuned on dev, 2026-12-16-dev-rerank-tune-7ca476f5` (plus the two Step 1 thresholds) |
+| A2.9 | **Pass.** `npm run typecheck` exit 0; `npm run eval:bm25` hit@1 7/12, hit@5 11/12 |
+| A2.10 | **Pass.** `npm run spend`: today $0.00610814 (total the same), of which Wave C added $0.000028 (R4's rewrite embeddings); everything else cache-only |
+
+**`npm test`: 732 passed, 5 failed, 7 skipped.** All 5 failures pin the "null until Wave C" `RERANK_MIN_SCORE` default; none comes from the R3 default. They are in files C does not own (`test/smoke.test.js`: Wave 0; `test/hybrid.test.js`: B1), so they were left for the coordinator:
+- `smoke.test.js:35` `toBeNull()` → `toBe(-1.45)`.
+- `hybrid.test.js:311-312` R3/R4 `rerankMinScore: null` → `RERANK_MIN_SCORE` (imported from config).
+- `hybrid.test.js:345` "null is the default": the R3 hash now equals `{rerankMinScore: RERANK_MIN_SCORE}`, and `null` gives a new hash.
+- `hybrid.test.js:377` `retrievalRefusal(resolveConfig("R3"), [item(-9)])` now returns `"rerank_min_score"` (or use `{id: "R3", rerankMinScore: null}` to keep testing the off switch).
+- `hybrid.test.js:545-551` "with RERANK_MIN_SCORE null (the default until Wave C)…": pass `rerankMinScore: null` explicitly in the config.
+
+**Coordinator verification (2026-12-16):**
+- **The 5 tests are fixed** as listed above (`test/smoke.test.js`, `test/hybrid.test.js`; the off switch keeps its own tests with an explicit `rerankMinScore: null`). `npm run typecheck` exit 0; `npm test` **737 passed, 7 skipped**; `RUN_INTEGRATION=1` ollama + rerank + hybrid + rewrite 153/153; `npm run eval:bm25` hit@1 7/12, hit@5 11/12. No Ollama model left loaded.
+- **The Step 1 baseline is intact:** compared with git HEAD, `summary.json` lost no field and changed only `updated_at`, `spend_total_usd` and the wording of the three latency notes; all 90 original `per_question.jsonl` lines are present byte for byte (240 lines now, 30 per config).
+- **The table re-derived from the raw rows** (`per_question.jsonl`) matches: hit@5 / EvR@5 / EvR@20 for all 8 configs, R3 faithfulness 1.000 (n 24) and correctness 0.648, gold cited 21/24, 6/6 unanswerable refused (3 by the rerank threshold), 0 false refusals, E2E p50 14.4 s, and R3 vs R2 on EvR@5 **5 wins / 15 ties / 4 losses**.
+- `config.js` changed only in `RERANK_MIN_SCORE` and `RETRIEVAL_CONFIG`, both with comments naming their runs.
+
+**Owner sign-off (2026-12-16):** the owner read the ablation table and checked the 5 R3 answers (q001, q007, q019, q020, q037): all OK. A2.7 passed. **Step 2 is complete**; commit `feat: native Qdrant hybrid search, cross-encoder reranker and ablation results`, tag `step-2`.
 
 ## Not done
 

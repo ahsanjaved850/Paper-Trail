@@ -1,0 +1,3611 @@
+{
+  "schema": "papertrail.eval.rerank_tuning/v1",
+  "run_id": "2026-12-16-dev-rerank-tune-7ca476f5",
+  "split": "dev",
+  "created_at": "2026-12-16T03:40:20.416Z",
+  "golden": {
+    "version": "v1",
+    "sha256": "57d8c181b68dc2b8d35d1eda8ad8f0b5d12ff17715ca3aa2f0d217fec5ccd502",
+    "path": "data/eval/golden.v1.json",
+    "validation": {
+      "ok": true,
+      "mode": "full",
+      "min_reviewed": 40,
+      "stats": {
+        "total": 40,
+        "reviewed": 40,
+        "reviewedUnanswerable": 8,
+        "bySplit": {
+          "test": {
+            "answerable": 24,
+            "unanswerable": 6
+          },
+          "dev": {
+            "answerable": 8,
+            "unanswerable": 2
+          }
+        },
+        "byType": {
+          "definition": 5,
+          "numeric": 5,
+          "factoid": 8,
+          "method": 4,
+          "multihop": 3,
+          "cross_paper": 4,
+          "list": 3,
+          "unanswerable": 8
+        }
+      }
+    },
+    "text_mismatches": []
+  },
+  "config": {
+    "id": "R3",
+    "description": "R2n, then the cross-encoder reranker on the top rerankTopN, re-sorted by rerank score",
+    "retrievers": [
+      "dense",
+      "sparse"
+    ],
+    "fusion": "qdrant_rrf",
+    "embedModel": "text-embedding-3-small",
+    "embedDim": 1536,
+    "chunker": "section_v1",
+    "think": false,
+    "answerPromptVersion": "answer.v1",
+    "sparseEncoder": "bm25tf_fnv1a32_v1",
+    "reranker": {
+      "model": "Xenova/bge-reranker-base",
+      "dtype": "q8"
+    },
+    "denseTopK": 20,
+    "denseScoreThreshold": 0.3,
+    "bm25TopK": 20,
+    "bm25MinScore": 8,
+    "rrfK": 60,
+    "finalTopK": 5,
+    "evalTopK": 20,
+    "collection": "rag_papers__te3s_1536__section_v1__hybrid",
+    "chatModel": "qwen3.5:9b-q4_K_M",
+    "llmOptions": {
+      "temperature": 0,
+      "seed": 42,
+      "num_ctx": 8192,
+      "num_predict": 512
+    },
+    "rerankTopN": 20,
+    "rerankMinScore": null
+  },
+  "config_hash": "1f199d050e6d",
+  "reranker": "Xenova/bge-reranker-base:q8",
+  "score_scale": "logit",
+  "current_rerank_min_score": null,
+  "chunker": "section_v1",
+  "corpus_chunks": 1091,
+  "node": "v26.8.1",
+  "ollama": "0.40.22",
+  "parser": {
+    "unpdf": "3.1.0"
+  },
+  "hardware": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16,
+    "arch": "arm64",
+    "platform": "darwin",
+    "os_release": "27.3.0"
+  },
+  "n_answerable": 8,
+  "n_unanswerable": 2,
+  "probes": [
+    {
+      "id": "p1",
+      "question": "How do I bake sourdough bread at home?",
+      "hard": false
+    },
+    {
+      "id": "p2",
+      "question": "What is a good recipe for Neapolitan pizza dough?",
+      "hard": false
+    },
+    {
+      "id": "p3",
+      "question": "How do I reset my iPhone to factory settings?",
+      "hard": false
+    },
+    {
+      "id": "p4",
+      "question": "What was Apple's stock price at the end of 2023?",
+      "hard": false
+    },
+    {
+      "id": "p5",
+      "question": "How many legs does a spider have?",
+      "hard": false
+    },
+    {
+      "id": "p6",
+      "question": "What is the best way to train a puppy to sit?",
+      "hard": false
+    },
+    {
+      "id": "p7",
+      "question": "How long should green tea be steeped?",
+      "hard": false
+    },
+    {
+      "id": "p8",
+      "question": "Who won the 2018 FIFA World Cup?",
+      "hard": true
+    }
+  ],
+  "embed": {
+    "new_questions": 0,
+    "ledger": {
+      "calls": 18,
+      "paid_requests": 0,
+      "tokens": 0,
+      "usd": 0
+    }
+  },
+  "rerank_ms": {
+    "p50": 1689,
+    "p95": 2017.05,
+    "n": 14
+  },
+  "candidate": null,
+  "suggested": -1.45,
+  "separation": {
+    "lowest_best_gold": 2.004476308822632,
+    "lowest_answerable_top": 2.004476308822632,
+    "highest_probe_top": -4.903467655181885,
+    "separable": true
+  },
+  "chosen": {
+    "rerank_min_score": -1.45,
+    "passes": true,
+    "verdict": "keeps every dev metric at the threshold-off value and refuses no answerable dev question; 7/7 off-topic probes and 1 unanswerable dev question(s) are refused before the LLM.",
+    "row": {
+      "rerank_min_score": -1.45,
+      "metrics": {
+        "hit@1": 0.375,
+        "hit@5": 0.875,
+        "evidence_recall@5": 0.625,
+        "evidence_recall@20": 0.875,
+        "mrr@10": 0.525,
+        "ndcg@10": 0.5194835023280254
+      },
+      "refused_before_llm": {
+        "answerable_dev": [],
+        "unanswerable_dev": [
+          "q035"
+        ],
+        "probes": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "p7"
+        ],
+        "hard_probes": []
+      },
+      "lost": [],
+      "loses_dev_metric": false
+    }
+  },
+  "baseline": {
+    "rerank_min_score": null,
+    "metrics": {
+      "hit@1": 0.375,
+      "hit@5": 0.875,
+      "evidence_recall@5": 0.625,
+      "evidence_recall@20": 0.875,
+      "mrr@10": 0.525,
+      "ndcg@10": 0.5194835023280254
+    },
+    "refused_before_llm": {
+      "answerable_dev": [],
+      "unanswerable_dev": [],
+      "probes": [
+        "p2",
+        "p4",
+        "p6",
+        "p7"
+      ],
+      "hard_probes": []
+    }
+  },
+  "gaps": {
+    "top_per_answerable": {
+      "q003": 4.411643028259277,
+      "q006": 6.384608745574951,
+      "q011": 2.004476308822632,
+      "q016": 8.502310752868652,
+      "q021": 4.574602127075195,
+      "q027": 6.722408294677734,
+      "q028": 2.8649868965148926,
+      "q032": 4.7946977615356445
+    },
+    "best_gold_per_answerable": {
+      "q003": 3.1485562324523926,
+      "q006": 6.384608745574951,
+      "q011": 2.004476308822632,
+      "q016": 7.978434085845947,
+      "q021": 2.3032114505767822,
+      "q027": 3.7058825492858887,
+      "q028": 2.8649868965148926,
+      "q032": 2.964850664138794
+    },
+    "top_per_probe": {
+      "p1": -10.181068420410156,
+      "p2": null,
+      "p3": -10.181173324584961,
+      "p4": null,
+      "p5": -4.903467655181885,
+      "p6": null,
+      "p7": null,
+      "p8": 7.864595890045166
+    },
+    "top_per_unanswerable_dev": {
+      "q035": -3.4394307136535645,
+      "q036": -1.1433323621749878
+    }
+  },
+  "grid": [
+    {
+      "rerank_min_score": -10,
+      "metrics": {
+        "hit@1": 0.375,
+        "hit@5": 0.875,
+        "evidence_recall@5": 0.625,
+        "evidence_recall@20": 0.875,
+        "mrr@10": 0.525,
+        "ndcg@10": 0.5194835023280254
+      },
+      "refused_before_llm": {
+        "answerable_dev": [],
+        "unanswerable_dev": [],
+        "probes": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p6",
+          "p7"
+        ],
+        "hard_probes": []
+      },
+      "lost": [],
+      "loses_dev_metric": false
+    },
+    {
+      "rerank_min_score": -8,
+      "metrics": {
+        "hit@1": 0.375,
+        "hit@5": 0.875,
+        "evidence_recall@5": 0.625,
+        "evidence_recall@20": 0.875,
+        "mrr@10": 0.525,
+        "ndcg@10": 0.5194835023280254
+      },
+      "refused_before_llm": {
+        "answerable_dev": [],
+        "unanswerable_dev": [],
+        "probes": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p6",
+          "p7"
+        ],
+        "hard_probes": []
+      },
+      "lost": [],
+      "loses_dev_metric": false
+    },
+    {
+      "rerank_min_score": -7,
+      "metrics": {
+        "hit@1": 0.375,
+        "hit@5": 0.875,
+        "evidence_recall@5": 0.625,
+        "evidence_recall@20": 0.875,
+        "mrr@10": 0.525,
+        "ndcg@10": 0.5194835023280254
+      },
+      "refused_before_llm": {
+        "answerable_dev": [],
+        "unanswerable_dev": [],
+        "probes": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p6",
+          "p7"
+        ],
+        "hard_probes": []
+      },
+      "lost": [],
+      "loses_dev_metric": false
+    },
+    {
+      "rerank_min_score": -6,
+      "metrics": {
+        "hit@1": 0.375,
+        "hit@5": 0.875,
+        "evidence_recall@5": 0.625,
+        "evidence_recall@20": 0.875,
+        "mrr@10": 0.525,
+        "ndcg@10": 0.5194835023280254
+      },
+      "refused_before_llm": {
+        "answerable_dev": [],
+        "unanswerable_dev": [],
+        "probes": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p6",
+          "p7"
+        ],
+        "hard_probes": []
+      },
+      "lost": [],
+      "loses_dev_metric": false
+    },
+    {
+      "rerank_min_score": -5,
+      "metrics": {
+        "hit@1": 0.375,
+        "hit@5": 0.875,
+        "evidence_recall@5": 0.625,
+        "evidence_recall@20": 0.875,
+        "mrr@10": 0.525,
+        "ndcg@10": 0.5194835023280254
+      },
+      "refused_before_llm": {
+        "answerable_dev": [],
+        "unanswerable_dev": [],
+        "probes": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p6",
+          "p7"
+        ],
+        "hard_probes": []
+      },
+      "lost": [],
+      "loses_dev_metric": false
+    },
+    {
+      "rerank_min_score": -4,
+      "metrics": {
+        "hit@1": 0.375,
+        "hit@5": 0.875,
+        "evidence_recall@5": 0.625,
+        "evidence_recall@20": 0.875,
+        "mrr@10": 0.525,
+        "ndcg@10": 0.5194835023280254
+      },
+      "refused_before_llm": {
+        "answerable_dev": [],
+        "unanswerable_dev": [],
+        "probes": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "p7"
+        ],
+        "hard_probes": []
+      },
+      "lost": [],
+      "loses_dev_metric": false
+    },
+    {
+      "rerank_min_score": -3,
+      "metrics": {
+        "hit@1": 0.375,
+        "hit@5": 0.875,
+        "evidence_recall@5": 0.625,
+        "evidence_recall@20": 0.875,
+        "mrr@10": 0.525,
+        "ndcg@10": 0.5194835023280254
+      },
+      "refused_before_llm": {
+        "answerable_dev": [],
+        "unanswerable_dev": [
+          "q035"
+        ],
+        "probes": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "p7"
+        ],
+        "hard_probes": []
+      },
+      "lost": [],
+      "loses_dev_metric": false
+    },
+    {
+      "rerank_min_score": -2,
+      "metrics": {
+        "hit@1": 0.375,
+        "hit@5": 0.875,
+        "evidence_recall@5": 0.625,
+        "evidence_recall@20": 0.875,
+        "mrr@10": 0.525,
+        "ndcg@10": 0.5194835023280254
+      },
+      "refused_before_llm": {
+        "answerable_dev": [],
+        "unanswerable_dev": [
+          "q035"
+        ],
+        "probes": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "p7"
+        ],
+        "hard_probes": []
+      },
+      "lost": [],
+      "loses_dev_metric": false
+    },
+    {
+      "rerank_min_score": -1.45,
+      "metrics": {
+        "hit@1": 0.375,
+        "hit@5": 0.875,
+        "evidence_recall@5": 0.625,
+        "evidence_recall@20": 0.875,
+        "mrr@10": 0.525,
+        "ndcg@10": 0.5194835023280254
+      },
+      "refused_before_llm": {
+        "answerable_dev": [],
+        "unanswerable_dev": [
+          "q035"
+        ],
+        "probes": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "p7"
+        ],
+        "hard_probes": []
+      },
+      "lost": [],
+      "loses_dev_metric": false
+    },
+    {
+      "rerank_min_score": -1,
+      "metrics": {
+        "hit@1": 0.375,
+        "hit@5": 0.875,
+        "evidence_recall@5": 0.625,
+        "evidence_recall@20": 0.875,
+        "mrr@10": 0.525,
+        "ndcg@10": 0.5194835023280254
+      },
+      "refused_before_llm": {
+        "answerable_dev": [],
+        "unanswerable_dev": [
+          "q035",
+          "q036"
+        ],
+        "probes": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "p7"
+        ],
+        "hard_probes": []
+      },
+      "lost": [],
+      "loses_dev_metric": false
+    },
+    {
+      "rerank_min_score": 0,
+      "metrics": {
+        "hit@1": 0.375,
+        "hit@5": 0.875,
+        "evidence_recall@5": 0.625,
+        "evidence_recall@20": 0.875,
+        "mrr@10": 0.525,
+        "ndcg@10": 0.5194835023280254
+      },
+      "refused_before_llm": {
+        "answerable_dev": [],
+        "unanswerable_dev": [
+          "q035",
+          "q036"
+        ],
+        "probes": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "p7"
+        ],
+        "hard_probes": []
+      },
+      "lost": [],
+      "loses_dev_metric": false
+    },
+    {
+      "rerank_min_score": 1,
+      "metrics": {
+        "hit@1": 0.375,
+        "hit@5": 0.875,
+        "evidence_recall@5": 0.625,
+        "evidence_recall@20": 0.875,
+        "mrr@10": 0.525,
+        "ndcg@10": 0.5194835023280254
+      },
+      "refused_before_llm": {
+        "answerable_dev": [],
+        "unanswerable_dev": [
+          "q035",
+          "q036"
+        ],
+        "probes": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "p7"
+        ],
+        "hard_probes": []
+      },
+      "lost": [],
+      "loses_dev_metric": false
+    },
+    {
+      "rerank_min_score": 2,
+      "metrics": {
+        "hit@1": 0.375,
+        "hit@5": 0.875,
+        "evidence_recall@5": 0.625,
+        "evidence_recall@20": 0.875,
+        "mrr@10": 0.525,
+        "ndcg@10": 0.5194835023280254
+      },
+      "refused_before_llm": {
+        "answerable_dev": [],
+        "unanswerable_dev": [
+          "q035",
+          "q036"
+        ],
+        "probes": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "p7"
+        ],
+        "hard_probes": []
+      },
+      "lost": [],
+      "loses_dev_metric": false
+    },
+    {
+      "rerank_min_score": 3,
+      "metrics": {
+        "hit@1": 0.125,
+        "hit@5": 0.625,
+        "evidence_recall@5": 0.46875,
+        "evidence_recall@20": 0.625,
+        "mrr@10": 0.275,
+        "ndcg@10": 0.30764038911652614
+      },
+      "refused_before_llm": {
+        "answerable_dev": [
+          "q011",
+          "q028"
+        ],
+        "unanswerable_dev": [
+          "q035",
+          "q036"
+        ],
+        "probes": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "p7"
+        ],
+        "hard_probes": []
+      },
+      "lost": [
+        {
+          "metric": "hit@1",
+          "baseline": 0.375,
+          "value": 0.125
+        },
+        {
+          "metric": "hit@5",
+          "baseline": 0.875,
+          "value": 0.625
+        },
+        {
+          "metric": "evidence_recall@5",
+          "baseline": 0.625,
+          "value": 0.46875
+        },
+        {
+          "metric": "evidence_recall@20",
+          "baseline": 0.875,
+          "value": 0.625
+        },
+        {
+          "metric": "mrr@10",
+          "baseline": 0.525,
+          "value": 0.275
+        },
+        {
+          "metric": "ndcg@10",
+          "baseline": 0.5194835023280254,
+          "value": 0.30764038911652614
+        }
+      ],
+      "loses_dev_metric": true
+    },
+    {
+      "rerank_min_score": 4,
+      "metrics": {
+        "hit@1": 0.125,
+        "hit@5": 0.625,
+        "evidence_recall@5": 0.46875,
+        "evidence_recall@20": 0.625,
+        "mrr@10": 0.275,
+        "ndcg@10": 0.30764038911652614
+      },
+      "refused_before_llm": {
+        "answerable_dev": [
+          "q011",
+          "q028"
+        ],
+        "unanswerable_dev": [
+          "q035",
+          "q036"
+        ],
+        "probes": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "p7"
+        ],
+        "hard_probes": []
+      },
+      "lost": [
+        {
+          "metric": "hit@1",
+          "baseline": 0.375,
+          "value": 0.125
+        },
+        {
+          "metric": "hit@5",
+          "baseline": 0.875,
+          "value": 0.625
+        },
+        {
+          "metric": "evidence_recall@5",
+          "baseline": 0.625,
+          "value": 0.46875
+        },
+        {
+          "metric": "evidence_recall@20",
+          "baseline": 0.875,
+          "value": 0.625
+        },
+        {
+          "metric": "mrr@10",
+          "baseline": 0.525,
+          "value": 0.275
+        },
+        {
+          "metric": "ndcg@10",
+          "baseline": 0.5194835023280254,
+          "value": 0.30764038911652614
+        }
+      ],
+      "loses_dev_metric": true
+    }
+  ],
+  "raw": [
+    {
+      "id": "q003",
+      "kind": "answerable",
+      "ranked": [
+        {
+          "rank": 1,
+          "chunkId": "f4cbe63f-1b83-fbc1-1875-2f0ccc22c6cf",
+          "paperId": "2002.08909v1",
+          "section": "3. Approach › 3.2. Model architecture",
+          "pageStart": 3,
+          "pageEnd": 4,
+          "score": 4.411643028259277,
+          "source": "rerank",
+          "fusedScore": 0.031498015,
+          "rerankScore": 4.411643028259277,
+          "g": 0
+        },
+        {
+          "rank": 2,
+          "chunkId": "67f04da7-ddd9-7f85-749e-1d5358560183",
+          "paperId": "2002.08909v1",
+          "section": "3. Approach › 3.1. REALM's generative process",
+          "pageStart": 3,
+          "pageEnd": 3,
+          "score": 3.9271397590637207,
+          "source": "rerank",
+          "fusedScore": 0.031054404,
+          "rerankScore": 3.9271397590637207,
+          "g": 0
+        },
+        {
+          "rank": 3,
+          "chunkId": "4cbdcaa7-9f83-b9e3-7bf3-a90c54686b7b",
+          "paperId": "2002.08909v1",
+          "section": "4. Experiments › 4.5. Analysis",
+          "pageStart": 8,
+          "pageEnd": 8,
+          "score": 3.2040586471557617,
+          "source": "rerank",
+          "fusedScore": 0.033333335,
+          "rerankScore": 3.2040586471557617,
+          "g": 0
+        },
+        {
+          "rank": 4,
+          "chunkId": "187b1191-557c-399d-c79d-57294cbd8fef",
+          "paperId": "2002.08909v1",
+          "section": "3. Approach › 3.4. Injecting inductive biases into pre-training",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": 3.1485562324523926,
+          "source": "rerank",
+          "fusedScore": 0.032786883,
+          "rerankScore": 3.1485562324523926,
+          "g": 2
+        },
+        {
+          "rank": 5,
+          "chunkId": "d46b5c0b-34f2-51bc-015e-821dfe8ca027",
+          "paperId": "2002.08909v1",
+          "section": "2. Background",
+          "pageStart": 2,
+          "pageEnd": 2,
+          "score": 3.0119688510894775,
+          "source": "rerank",
+          "fusedScore": 0.029418126,
+          "rerankScore": 3.0119688510894775,
+          "g": 0
+        },
+        {
+          "rank": 6,
+          "chunkId": "cb890c33-6945-8e58-6e53-66861fc37386",
+          "paperId": "2002.08909v1",
+          "section": "4. Experiments › 4.3. Implementation Details",
+          "pageStart": 7,
+          "pageEnd": 7,
+          "score": 1.9017904996871948,
+          "source": "rerank",
+          "fusedScore": 0.030090498,
+          "rerankScore": 1.9017904996871948,
+          "g": 0
+        },
+        {
+          "rank": 7,
+          "chunkId": "a36d3ce5-4f1b-9cac-f7a2-05b4191c5385",
+          "paperId": "2002.08909v1",
+          "section": "4. Experiments › 4.5. Analysis",
+          "pageStart": 7,
+          "pageEnd": 8,
+          "score": 1.4172322750091553,
+          "source": "rerank",
+          "fusedScore": 0.031280547,
+          "rerankScore": 1.4172322750091553,
+          "g": 0
+        },
+        {
+          "rank": 8,
+          "chunkId": "031c6ef1-59b0-bea5-9489-7b768732b4a0",
+          "paperId": "2002.08909v1",
+          "section": "4. Experiments › 4.5. Analysis",
+          "pageStart": 8,
+          "pageEnd": 8,
+          "score": 0.8942456245422363,
+          "source": "rerank",
+          "fusedScore": 0.03053613,
+          "rerankScore": 0.8942456245422363,
+          "g": 0
+        },
+        {
+          "rank": 9,
+          "chunkId": "dc280bde-4dc0-019a-ec53-fc8b65d8aba4",
+          "paperId": "2002.08909v1",
+          "section": "Abstract",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "score": 0.4203592836856842,
+          "source": "rerank",
+          "fusedScore": 0.029571647,
+          "rerankScore": 0.4203592836856842,
+          "g": 0
+        },
+        {
+          "rank": 10,
+          "chunkId": "c69fe6e9-3edc-5edc-2365-5a29f7e188f8",
+          "paperId": "2208.03299v3",
+          "section": "2 Method › 2.3 Pretext tasks",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -0.5534204244613647,
+          "source": "rerank",
+          "fusedScore": 0.014285714,
+          "rerankScore": -0.5534204244613647,
+          "g": 0
+        },
+        {
+          "rank": 11,
+          "chunkId": "0c506e0e-6cf0-f756-eb44-c473c09f0d71",
+          "paperId": "2002.08909v1",
+          "section": "1. Introduction",
+          "pageStart": 2,
+          "pageEnd": 2,
+          "score": -1.278481125831604,
+          "source": "rerank",
+          "fusedScore": 0.027242402,
+          "rerankScore": -1.278481125831604,
+          "g": 0
+        },
+        {
+          "rank": 12,
+          "chunkId": "7264f77d-035c-a77c-887a-0027590cb2eb",
+          "paperId": "2002.08909v1",
+          "section": "3. Approach › 3.3. Training",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -1.3758080005645752,
+          "source": "rerank",
+          "fusedScore": 0.029709507,
+          "rerankScore": -1.3758080005645752,
+          "g": 0
+        },
+        {
+          "rank": 13,
+          "chunkId": "e9cddaf9-0f6f-e045-131d-884c5a7682e4",
+          "paperId": "2002.08909v1",
+          "section": "4. Experiments › 4.4. Main results",
+          "pageStart": 7,
+          "pageEnd": 7,
+          "score": -2.286761999130249,
+          "source": "rerank",
+          "fusedScore": 0.02667141,
+          "rerankScore": -2.286761999130249,
+          "g": 0
+        },
+        {
+          "rank": 14,
+          "chunkId": "a4e574d9-b925-d9bc-5d66-191c4cc3015d",
+          "paperId": "2002.08909v1",
+          "section": "4. Experiments › 4.4. Main results",
+          "pageStart": 7,
+          "pageEnd": 7,
+          "score": -2.5078399181365967,
+          "source": "rerank",
+          "fusedScore": 0.013888889,
+          "rerankScore": -2.5078399181365967,
+          "g": 0
+        },
+        {
+          "rank": 15,
+          "chunkId": "58586035-8398-e3a4-671c-dbf8521b3c09",
+          "paperId": "2002.08909v1",
+          "section": "1. Introduction",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "score": -2.868521213531494,
+          "source": "rerank",
+          "fusedScore": 0.013513514,
+          "rerankScore": -2.868521213531494,
+          "g": 0
+        },
+        {
+          "rank": 16,
+          "chunkId": "a625b12c-b443-f29b-08d3-82644204b9b3",
+          "paperId": "2112.04426v3",
+          "section": "3. Related Work › 3.1. Retrieval for language modelling",
+          "pageStart": 9,
+          "pageEnd": 9,
+          "score": -2.8769478797912598,
+          "source": "rerank",
+          "fusedScore": 0.01369863,
+          "rerankScore": -2.8769478797912598,
+          "g": 0
+        },
+        {
+          "rank": 17,
+          "chunkId": "0a6d5796-183a-6e04-47c4-16078b443f11",
+          "paperId": "2002.08909v1",
+          "section": "1. Introduction",
+          "pageStart": 2,
+          "pageEnd": 2,
+          "score": -3.236415147781372,
+          "source": "rerank",
+          "fusedScore": 0.014285714,
+          "rerankScore": -3.236415147781372,
+          "g": 0
+        },
+        {
+          "rank": 18,
+          "chunkId": "dab136be-a799-3c1d-0871-8aa8231ce25a",
+          "paperId": "2002.08909v1",
+          "section": "3. Approach",
+          "pageStart": 3,
+          "pageEnd": 3,
+          "score": -3.5912699699401855,
+          "source": "rerank",
+          "fusedScore": 0.014705882,
+          "rerankScore": -3.5912699699401855,
+          "g": 0
+        },
+        {
+          "rank": 19,
+          "chunkId": "8bc2cae3-c84d-c076-4b03-40bc70425c82",
+          "paperId": "2002.08909v1",
+          "section": "6. Future Work",
+          "pageStart": 9,
+          "pageEnd": 9,
+          "score": -3.6445624828338623,
+          "source": "rerank",
+          "fusedScore": 0.013888889,
+          "rerankScore": -3.6445624828338623,
+          "g": 0
+        },
+        {
+          "rank": 20,
+          "chunkId": "357313d5-adf2-e409-9119-d16a07c05317",
+          "paperId": "2005.11401v4",
+          "section": "2 Methods › 2.4 Training",
+          "pageStart": 3,
+          "pageEnd": 4,
+          "score": -3.8492679595947266,
+          "source": "rerank",
+          "fusedScore": 0.014492754,
+          "rerankScore": -3.8492679595947266,
+          "g": 0
+        }
+      ]
+    },
+    {
+      "id": "q006",
+      "kind": "answerable",
+      "ranked": [
+        {
+          "rank": 1,
+          "chunkId": "6f373f5c-5717-be31-da95-81994c906a1f",
+          "paperId": "2004.04906v3",
+          "section": "5 Experiments: Passage Retrieval",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": 6.384608745574951,
+          "source": "rerank",
+          "fusedScore": 0.032786883,
+          "rerankScore": 6.384608745574951,
+          "g": 2
+        },
+        {
+          "rank": 2,
+          "chunkId": "d883e8cd-1f25-b4de-8802-08c3edaa362b",
+          "paperId": "2004.04906v3",
+          "section": "5 Experiments: Passage Retrieval › 5.2 Ablation Study on Model Training",
+          "pageStart": 6,
+          "pageEnd": 6,
+          "score": 3.857780933380127,
+          "source": "rerank",
+          "fusedScore": 0.030550372,
+          "rerankScore": 3.857780933380127,
+          "g": 0
+        },
+        {
+          "rank": 3,
+          "chunkId": "f60d5be7-d9a4-ffc2-8777-65b4ab3136eb",
+          "paperId": "2004.04906v3",
+          "section": "5 Experiments: Passage Retrieval › 5.2 Ablation Study on Model Training",
+          "pageStart": 6,
+          "pageEnd": 6,
+          "score": 3.797015428543091,
+          "source": "rerank",
+          "fusedScore": 0.033333335,
+          "rerankScore": 3.797015428543091,
+          "g": 2
+        },
+        {
+          "rank": 4,
+          "chunkId": "76e67893-4f0c-3455-681c-6915389f1ae5",
+          "paperId": "2004.04906v3",
+          "section": "D Joint Training of Retriever and Reader",
+          "pageStart": 12,
+          "pageEnd": 13,
+          "score": 2.9299728870391846,
+          "source": "rerank",
+          "fusedScore": 0.015384615,
+          "rerankScore": 2.9299728870391846,
+          "g": 0
+        },
+        {
+          "rank": 5,
+          "chunkId": "c51db2d7-387d-667a-9baa-f6acbef2a672",
+          "paperId": "2004.04906v3",
+          "section": "5 Experiments: Passage Retrieval › 5.2 Ablation Study on Model Training",
+          "pageStart": 5,
+          "pageEnd": 6,
+          "score": 2.8512818813323975,
+          "source": "rerank",
+          "fusedScore": 0.03175403,
+          "rerankScore": 2.8512818813323975,
+          "g": 0
+        },
+        {
+          "rank": 6,
+          "chunkId": "12833e08-db26-dca7-c726-2f82b2783d04",
+          "paperId": "2004.04906v3",
+          "section": "3 Dense Passage Retriever (DPR) › 3.2 Training",
+          "pageStart": 3,
+          "pageEnd": 3,
+          "score": 2.8271071910858154,
+          "source": "rerank",
+          "fusedScore": 0.031280547,
+          "rerankScore": 2.8271071910858154,
+          "g": 0
+        },
+        {
+          "rank": 7,
+          "chunkId": "2d86b1a4-ae08-273e-4be5-8372122a81c2",
+          "paperId": "2004.04906v3",
+          "section": "5 Experiments: Passage Retrieval › 5.1 Main Results",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": 2.7094831466674805,
+          "source": "rerank",
+          "fusedScore": 0.029469121,
+          "rerankScore": 2.7094831466674805,
+          "g": 0
+        },
+        {
+          "rank": 8,
+          "chunkId": "f2caa617-1874-e2eb-6395-d59fa58578d2",
+          "paperId": "2004.04906v3",
+          "section": "6 Experiments: Question Answering › 6.1 End-to-end QA System",
+          "pageStart": 7,
+          "pageEnd": 7,
+          "score": 2.4515364170074463,
+          "source": "rerank",
+          "fusedScore": 0.01369863,
+          "rerankScore": 2.4515364170074463,
+          "g": 0
+        },
+        {
+          "rank": 9,
+          "chunkId": "1e7418ff-290b-8e9c-3b43-05a192658ffc",
+          "paperId": "2004.04906v3",
+          "section": "C Qualitative Analysis",
+          "pageStart": 12,
+          "pageEnd": 12,
+          "score": 1.9365949630737305,
+          "source": "rerank",
+          "fusedScore": 0.015151516,
+          "rerankScore": 1.9365949630737305,
+          "g": 0
+        },
+        {
+          "rank": 10,
+          "chunkId": "567e3e69-92dd-b4ec-ed21-30c3a7a1cd8e",
+          "paperId": "2004.04906v3",
+          "section": "5 Experiments: Passage Retrieval › 5.2 Ablation Study on Model Training",
+          "pageStart": 6,
+          "pageEnd": 6,
+          "score": 1.788499116897583,
+          "source": "rerank",
+          "fusedScore": 0.028381642,
+          "rerankScore": 1.788499116897583,
+          "g": 0
+        },
+        {
+          "rank": 11,
+          "chunkId": "0051727a-8864-394a-6759-2c2c3625ff68",
+          "paperId": "2004.04906v3",
+          "section": "6 Experiments: Question Answering › 6.2 Results",
+          "pageStart": 7,
+          "pageEnd": 8,
+          "score": 0.8106160163879395,
+          "source": "rerank",
+          "fusedScore": 0.013513514,
+          "rerankScore": 0.8106160163879395,
+          "g": 0
+        },
+        {
+          "rank": 12,
+          "chunkId": "cbbec9e6-0f24-38d2-200a-dc548d49cd14",
+          "paperId": "2004.04906v3",
+          "section": "1 Introduction",
+          "pageStart": 2,
+          "pageEnd": 2,
+          "score": 0.4866119623184204,
+          "source": "rerank",
+          "fusedScore": 0.027826088,
+          "rerankScore": 0.4866119623184204,
+          "g": 0
+        },
+        {
+          "rank": 13,
+          "chunkId": "69ff9d48-4034-a2e1-b6c0-0d4feda03a85",
+          "paperId": "2004.04906v3",
+          "section": "7 Related Work",
+          "pageStart": 9,
+          "pageEnd": 9,
+          "score": -0.4301268458366394,
+          "source": "rerank",
+          "fusedScore": 0.014705882,
+          "rerankScore": -0.4301268458366394,
+          "g": 0
+        },
+        {
+          "rank": 14,
+          "chunkId": "89dde705-e07a-1be9-d028-94ff483c6220",
+          "paperId": "2112.09118v4",
+          "section": "4 Experiments › 4.3 Results",
+          "pageStart": 8,
+          "pageEnd": 9,
+          "score": -0.544532299041748,
+          "source": "rerank",
+          "fusedScore": 0.01369863,
+          "rerankScore": -0.544532299041748,
+          "g": 0
+        },
+        {
+          "rank": 15,
+          "chunkId": "968f7da5-2a45-e366-f2c6-37eeeb7a1332",
+          "paperId": "2004.04906v3",
+          "section": "3 Dense Passage Retriever (DPR) › 3.2 Training",
+          "pageStart": 3,
+          "pageEnd": 4,
+          "score": -0.9959558248519897,
+          "source": "rerank",
+          "fusedScore": 0.031746034,
+          "rerankScore": -0.9959558248519897,
+          "g": 0
+        },
+        {
+          "rank": 16,
+          "chunkId": "3588caad-a3af-d293-ee8a-fc3b7fdc549a",
+          "paperId": "2004.04906v3",
+          "section": "5 Experiments: Passage Retrieval › 5.3 Qualitative Analysis",
+          "pageStart": 7,
+          "pageEnd": 7,
+          "score": -1.587380290031433,
+          "source": "rerank",
+          "fusedScore": 0.014084507,
+          "rerankScore": -1.587380290031433,
+          "g": 0
+        },
+        {
+          "rank": 17,
+          "chunkId": "658a9d1e-968a-4bf2-facf-75627d6b286c",
+          "paperId": "2112.09118v4",
+          "section": "4 Experiments",
+          "pageStart": 6,
+          "pageEnd": 6,
+          "score": -1.9072343111038208,
+          "source": "rerank",
+          "fusedScore": 0.014925373,
+          "rerankScore": -1.9072343111038208,
+          "g": 0
+        },
+        {
+          "rank": 18,
+          "chunkId": "2c94a2ac-4cd0-53fb-7145-0aa6527177e1",
+          "paperId": "2112.09118v4",
+          "section": "A Technical details for Contriever › A.2 Fine-tuning on MS MARCO",
+          "pageStart": 17,
+          "pageEnd": 17,
+          "score": -2.8501346111297607,
+          "source": "rerank",
+          "fusedScore": 0.026943943,
+          "rerankScore": -2.8501346111297607,
+          "g": 0
+        },
+        {
+          "rank": 19,
+          "chunkId": "486bb772-953a-e760-a961-486cd1b67552",
+          "paperId": "2112.09118v4",
+          "section": "6 Ablation studies",
+          "pageStart": 11,
+          "pageEnd": 11,
+          "score": -3.0580623149871826,
+          "source": "rerank",
+          "fusedScore": 0.028594771,
+          "rerankScore": -3.0580623149871826,
+          "g": 0
+        },
+        {
+          "rank": 20,
+          "chunkId": "eeaa06eb-265a-85bc-5590-c383658a70cf",
+          "paperId": "2112.09118v4",
+          "section": "6 Ablation studies",
+          "pageStart": 11,
+          "pageEnd": 12,
+          "score": -6.076394557952881,
+          "source": "rerank",
+          "fusedScore": 0.014285714,
+          "rerankScore": -6.076394557952881,
+          "g": 0
+        }
+      ]
+    },
+    {
+      "id": "q011",
+      "kind": "answerable",
+      "ranked": [
+        {
+          "rank": 1,
+          "chunkId": "658a9d1e-968a-4bf2-facf-75627d6b286c",
+          "paperId": "2112.09118v4",
+          "section": "4 Experiments",
+          "pageStart": 6,
+          "pageEnd": 6,
+          "score": 2.004476308822632,
+          "source": "rerank",
+          "fusedScore": 0.032539684,
+          "rerankScore": 2.004476308822632,
+          "g": 2
+        },
+        {
+          "rank": 2,
+          "chunkId": "6830a05e-9f89-1153-8cae-5e866ba809ea",
+          "paperId": "2112.09118v4",
+          "section": "3 Method › 3.1 Unsupervised training on unaligned documents › 3.1.2 Building positive pairs from a single document",
+          "pageStart": 4,
+          "pageEnd": 5,
+          "score": 1.886778473854065,
+          "source": "rerank",
+          "fusedScore": 0.032795697,
+          "rerankScore": 1.886778473854065,
+          "g": 0
+        },
+        {
+          "rank": 3,
+          "chunkId": "1c066aa9-6bd9-fc79-9df2-5a1f829e02fc",
+          "paperId": "2112.09118v4",
+          "section": "2 Related work",
+          "pageStart": 3,
+          "pageEnd": 3,
+          "score": -0.8638734817504883,
+          "source": "rerank",
+          "fusedScore": 0.016393442,
+          "rerankScore": -0.8638734817504883,
+          "g": 0
+        },
+        {
+          "rank": 4,
+          "chunkId": "9d6326b0-75ad-362d-aacb-0582c30843e8",
+          "paperId": "2112.09118v4",
+          "section": "3 Method › 3.1 Unsupervised training on unaligned documents › 3.1.2 Building positive pairs from a single document",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -1.0261657238006592,
+          "source": "rerank",
+          "fusedScore": 0.029418126,
+          "rerankScore": -1.0261657238006592,
+          "g": 2
+        },
+        {
+          "rank": 5,
+          "chunkId": "182794b5-6cc2-bb10-144a-ce0d805c06b9",
+          "paperId": "2112.09118v4",
+          "section": "3 Method › 3.1 Unsupervised training on unaligned documents › 3.1.2 Building positive pairs from a single document",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -2.1137173175811768,
+          "source": "rerank",
+          "fusedScore": 0.015151516,
+          "rerankScore": -2.1137173175811768,
+          "g": 0
+        },
+        {
+          "rank": 6,
+          "chunkId": "f3e4a6a4-e47f-a202-b52a-9cf228f1b73e",
+          "paperId": "2112.09118v4",
+          "section": "6 Ablation studies",
+          "pageStart": 12,
+          "pageEnd": 12,
+          "score": -2.447460174560547,
+          "source": "rerank",
+          "fusedScore": 0.014925373,
+          "rerankScore": -2.447460174560547,
+          "g": 0
+        },
+        {
+          "rank": 7,
+          "chunkId": "f4b665ff-187f-8688-26ff-7c4c4275b298",
+          "paperId": "2112.09118v4",
+          "section": "4 Experiments › 4.1 Datasets",
+          "pageStart": 6,
+          "pageEnd": 6,
+          "score": -2.524965524673462,
+          "source": "rerank",
+          "fusedScore": 0.014492754,
+          "rerankScore": -2.524965524673462,
+          "g": 0
+        },
+        {
+          "rank": 8,
+          "chunkId": "3c2db66c-5c1d-0f5e-cfe3-efad8e30f031",
+          "paperId": "2112.09118v4",
+          "section": "3 Method › 3.1 Unsupervised training on unaligned documents",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": -2.655569314956665,
+          "source": "rerank",
+          "fusedScore": 0.015151516,
+          "rerankScore": -2.655569314956665,
+          "g": 0
+        },
+        {
+          "rank": 9,
+          "chunkId": "6336b13c-ee46-64ec-2d05-9baeaddfefbc",
+          "paperId": "2112.09118v4",
+          "section": "A Technical details for Contriever › A.1 Contrastive pre-training",
+          "pageStart": 17,
+          "pageEnd": 17,
+          "score": -3.0642125606536865,
+          "source": "rerank",
+          "fusedScore": 0.015384615,
+          "rerankScore": -3.0642125606536865,
+          "g": 0
+        },
+        {
+          "rank": 10,
+          "chunkId": "454f739b-c2b0-6234-3d21-1967b8601150",
+          "paperId": "2212.10496v1",
+          "section": "4 Experiments › 4.1 Setup",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": -3.5595507621765137,
+          "source": "rerank",
+          "fusedScore": 0.015873017,
+          "rerankScore": -3.5595507621765137,
+          "g": 0
+        },
+        {
+          "rank": 11,
+          "chunkId": "81fa9e7d-8eb3-75c0-dbed-4c5da3161b6e",
+          "paperId": "2112.09118v4",
+          "section": "4 Experiments › 4.2 Baselines",
+          "pageStart": 7,
+          "pageEnd": 7,
+          "score": -4.572017669677734,
+          "source": "rerank",
+          "fusedScore": 0.02759802,
+          "rerankScore": -4.572017669677734,
+          "g": 0
+        },
+        {
+          "rank": 12,
+          "chunkId": "e568a9b4-ca5f-b4d2-0d46-1aa3ee096676",
+          "paperId": "2112.09118v4",
+          "section": "3 Method › 3.1 Unsupervised training on unaligned documents › 3.1.1 Contrastive learning",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": -4.604172706604004,
+          "source": "rerank",
+          "fusedScore": 0.014705882,
+          "rerankScore": -4.604172706604004,
+          "g": 0
+        },
+        {
+          "rank": 13,
+          "chunkId": "968f7da5-2a45-e366-f2c6-37eeeb7a1332",
+          "paperId": "2004.04906v3",
+          "section": "3 Dense Passage Retriever (DPR) › 3.2 Training",
+          "pageStart": 3,
+          "pageEnd": 4,
+          "score": -4.6139092445373535,
+          "source": "rerank",
+          "fusedScore": 0.015625,
+          "rerankScore": -4.6139092445373535,
+          "g": 0
+        },
+        {
+          "rank": 14,
+          "chunkId": "5d5c521f-4e54-e367-5dd6-56c2ce1eb0c5",
+          "paperId": "2004.04906v3",
+          "section": "3 Dense Passage Retriever (DPR) › 3.2 Training",
+          "pageStart": 3,
+          "pageEnd": 3,
+          "score": -5.745603561401367,
+          "source": "rerank",
+          "fusedScore": 0.016129032,
+          "rerankScore": -5.745603561401367,
+          "g": 0
+        },
+        {
+          "rank": 15,
+          "chunkId": "c8b3356c-0761-a50c-9d73-7d93056cbc30",
+          "paperId": "2112.09118v4",
+          "section": "B Multilingual retrieval with mContriever › B.2 Hyperparameters for multilingual fine-tuning",
+          "pageStart": 18,
+          "pageEnd": 18,
+          "score": -5.879188537597656,
+          "source": "rerank",
+          "fusedScore": 0.014705882,
+          "rerankScore": -5.879188537597656,
+          "g": 0
+        },
+        {
+          "rank": 16,
+          "chunkId": "45b7e547-48cf-7367-82f1-8bb1ec521580",
+          "paperId": "2208.03299v3",
+          "section": "3 Related work › 3.1 Retrieval in natural language processing",
+          "pageStart": 7,
+          "pageEnd": 7,
+          "score": -6.470912456512451,
+          "source": "rerank",
+          "fusedScore": 0.014285714,
+          "rerankScore": -6.470912456512451,
+          "g": 0
+        },
+        {
+          "rank": 17,
+          "chunkId": "30257285-e4f4-29a3-4ba9-c236f8379890",
+          "paperId": "2112.09118v4",
+          "section": "5 Multilingual retrieval › 5.1 Multilingual pre-training",
+          "pageStart": 9,
+          "pageEnd": 9,
+          "score": -7.146793365478516,
+          "source": "rerank",
+          "fusedScore": 0.016393442,
+          "rerankScore": -7.146793365478516,
+          "g": 0
+        },
+        {
+          "rank": 18,
+          "chunkId": "ee824f35-f5d1-59b5-5e2e-112cb6810eb4",
+          "paperId": "2311.09476v2",
+          "section": "4 Experiments › 4.2 Datasets",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -7.5602946281433105,
+          "source": "rerank",
+          "fusedScore": 0.015384615,
+          "rerankScore": -7.5602946281433105,
+          "g": 0
+        },
+        {
+          "rank": 19,
+          "chunkId": "527dd2d1-2a88-731d-d3d7-5ecdeb433e07",
+          "paperId": "2112.09118v4",
+          "section": "B Multilingual retrieval with mContriever › B.1 Hyperparameters for multilingual contrastive pre-training",
+          "pageStart": 18,
+          "pageEnd": 18,
+          "score": -7.607896327972412,
+          "source": "rerank",
+          "fusedScore": 0.015625,
+          "rerankScore": -7.607896327972412,
+          "g": 0
+        },
+        {
+          "rank": 20,
+          "chunkId": "cdd5dc6d-6dca-24e1-bb05-e94015578ce4",
+          "paperId": "2212.10496v1",
+          "section": "4 Experiments › 4.4 Multilingual Retrieval",
+          "pageStart": 6,
+          "pageEnd": 6,
+          "score": -8.781683921813965,
+          "source": "rerank",
+          "fusedScore": 0.014285714,
+          "rerankScore": -8.781683921813965,
+          "g": 0
+        }
+      ]
+    },
+    {
+      "id": "q016",
+      "kind": "answerable",
+      "ranked": [
+        {
+          "rank": 1,
+          "chunkId": "a92fc4db-1636-6fdb-f5e8-06127d57a43c",
+          "paperId": "2208.03299v3",
+          "section": "6 Discussion",
+          "pageStart": 19,
+          "pageEnd": 27,
+          "score": 8.502310752868652,
+          "source": "rerank",
+          "fusedScore": 0.032539684,
+          "rerankScore": 8.502310752868652,
+          "g": 0
+        },
+        {
+          "rank": 2,
+          "chunkId": "cbf89f46-29cb-3ce3-00d6-b05371f939b5",
+          "paperId": "2208.03299v3",
+          "section": "1 Introduction",
+          "pageStart": 2,
+          "pageEnd": 2,
+          "score": 7.978434085845947,
+          "source": "rerank",
+          "fusedScore": 0.030679155,
+          "rerankScore": 7.978434085845947,
+          "g": 2
+        },
+        {
+          "rank": 3,
+          "chunkId": "0a6b3029-e6bf-632c-51e2-bdf47bc35efa",
+          "paperId": "2208.03299v3",
+          "section": "4 Experiments › 4.5 Training and evaluating Atlas › 4.5.2 Open-domain Question Answering Results",
+          "pageStart": 13,
+          "pageEnd": 13,
+          "score": 7.252204418182373,
+          "source": "rerank",
+          "fusedScore": 0.032795697,
+          "rerankScore": 7.252204418182373,
+          "g": 0
+        },
+        {
+          "rank": 4,
+          "chunkId": "8e79caf6-93d3-b9d1-7e0a-3c29f5f89299",
+          "paperId": "2208.03299v3",
+          "section": "Abstract",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "score": 5.570981025695801,
+          "source": "rerank",
+          "fusedScore": 0.029030912,
+          "rerankScore": 5.570981025695801,
+          "g": 0
+        },
+        {
+          "rank": 5,
+          "chunkId": "da93ac99-0873-c59d-8661-ca1d34fb0fb7",
+          "paperId": "2208.03299v3",
+          "section": "A Training details and additional results › A.2 Question answering › A.2.2 Impact of scaling",
+          "pageStart": 29,
+          "pageEnd": 29,
+          "score": 1.9860317707061768,
+          "source": "rerank",
+          "fusedScore": 0.030330881,
+          "rerankScore": 1.9860317707061768,
+          "g": 0
+        },
+        {
+          "rank": 6,
+          "chunkId": "9b8d3446-eba3-a470-1bba-01596a456c1e",
+          "paperId": "2208.03299v3",
+          "section": "4 Experiments › 4.5 Training and evaluating Atlas › 4.5.2 Open-domain Question Answering Results",
+          "pageStart": 14,
+          "pageEnd": 14,
+          "score": 1.7844161987304688,
+          "source": "rerank",
+          "fusedScore": 0.031099323,
+          "rerankScore": 1.7844161987304688,
+          "g": 0
+        },
+        {
+          "rank": 7,
+          "chunkId": "bf72aabd-1172-5812-2b53-25f27f5fd039",
+          "paperId": "2208.03299v3",
+          "section": "5 Analysis › 5.2 Temporal Sensitivity and Updateability",
+          "pageStart": 17,
+          "pageEnd": 18,
+          "score": 1.1438512802124023,
+          "source": "rerank",
+          "fusedScore": 0.029850746,
+          "rerankScore": 1.1438512802124023,
+          "g": 0
+        },
+        {
+          "rank": 8,
+          "chunkId": "a65c5e05-2786-59e1-5457-0df1323ce7a5",
+          "paperId": "2208.03299v3",
+          "section": "A Training details and additional results › A.3 KILT",
+          "pageStart": 32,
+          "pageEnd": 33,
+          "score": 0.7869691848754883,
+          "source": "rerank",
+          "fusedScore": 0.031009614,
+          "rerankScore": 0.7869691848754883,
+          "g": 0
+        },
+        {
+          "rank": 9,
+          "chunkId": "fcfc8ac5-8920-f0a3-b1c3-bee285a45fb7",
+          "paperId": "2208.03299v3",
+          "section": "4 Experiments › 4.3 Pre-training loss and tasks",
+          "pageStart": 11,
+          "pageEnd": 11,
+          "score": 0.6343005895614624,
+          "source": "rerank",
+          "fusedScore": 0.013888889,
+          "rerankScore": 0.6343005895614624,
+          "g": 0
+        },
+        {
+          "rank": 10,
+          "chunkId": "1f4fd4c3-0fad-9416-bcee-e290ef1b9ac6",
+          "paperId": "2007.01282v2",
+          "section": "4 Experiments",
+          "pageStart": 4,
+          "pageEnd": 5,
+          "score": 0.11892403662204742,
+          "source": "rerank",
+          "fusedScore": 0.015151516,
+          "rerankScore": 0.11892403662204742,
+          "g": 0
+        },
+        {
+          "rank": 11,
+          "chunkId": "21b23544-3fa1-38cf-d450-c40c91c969dc",
+          "paperId": "2208.03299v3",
+          "section": "5 Analysis › 5.2 Temporal Sensitivity and Updateability",
+          "pageStart": 18,
+          "pageEnd": 18,
+          "score": -1.8349599838256836,
+          "source": "rerank",
+          "fusedScore": 0.027972028,
+          "rerankScore": -1.8349599838256836,
+          "g": 0
+        },
+        {
+          "rank": 12,
+          "chunkId": "7f081944-3261-641d-f819-c426b391316a",
+          "paperId": "2208.03299v3",
+          "section": "4 Experiments › 4.4 Fine-tuning",
+          "pageStart": 12,
+          "pageEnd": 12,
+          "score": -3.1866607666015625,
+          "source": "rerank",
+          "fusedScore": 0.014084507,
+          "rerankScore": -3.1866607666015625,
+          "g": 0
+        },
+        {
+          "rank": 13,
+          "chunkId": "94e68122-8e49-53d0-f738-2b65f0f34e31",
+          "paperId": "2007.01282v2",
+          "section": "4 Experiments",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -3.2369277477264404,
+          "source": "rerank",
+          "fusedScore": 0.01369863,
+          "rerankScore": -3.2369277477264404,
+          "g": 0
+        },
+        {
+          "rank": 14,
+          "chunkId": "7a7308ed-d8dc-5ff1-0155-ec6c9c6a0e58",
+          "paperId": "2208.03299v3",
+          "section": "4 Experiments › 4.5 Training and evaluating Atlas › 4.5.1 MMLU Results",
+          "pageStart": 13,
+          "pageEnd": 13,
+          "score": -3.261759042739868,
+          "source": "rerank",
+          "fusedScore": 0.02707152,
+          "rerankScore": -3.261759042739868,
+          "g": 0
+        },
+        {
+          "rank": 15,
+          "chunkId": "5a06c783-f76a-cc75-a104-5c971e116725",
+          "paperId": "2208.03299v3",
+          "section": "4 Experiments › 4.5 Training and evaluating Atlas › 4.5.2 Open-domain Question Answering Results",
+          "pageStart": 14,
+          "pageEnd": 14,
+          "score": -5.399032115936279,
+          "source": "rerank",
+          "fusedScore": 0.030414745,
+          "rerankScore": -5.399032115936279,
+          "g": 0
+        },
+        {
+          "rank": 16,
+          "chunkId": "86cd55f6-ed79-5b6d-e10e-f548b5df8604",
+          "paperId": "2208.03299v3",
+          "section": "4 Experiments › 4.5 Training and evaluating Atlas › 4.5.1 MMLU Results",
+          "pageStart": 12,
+          "pageEnd": 13,
+          "score": -5.819830894470215,
+          "source": "rerank",
+          "fusedScore": 0.027027028,
+          "rerankScore": -5.819830894470215,
+          "g": 0
+        },
+        {
+          "rank": 17,
+          "chunkId": "1aef8598-01fd-1f0a-5c68-97a59fbd4475",
+          "paperId": "2208.03299v3",
+          "section": "4 Experiments › 4.5 Training and evaluating Atlas › 4.5.1 MMLU Results",
+          "pageStart": 13,
+          "pageEnd": 13,
+          "score": -5.835429668426514,
+          "source": "rerank",
+          "fusedScore": 0.028381642,
+          "rerankScore": -5.835429668426514,
+          "g": 0
+        },
+        {
+          "rank": 18,
+          "chunkId": "606cdbeb-3f78-87a4-5c53-0fe24f7b76f3",
+          "paperId": "2208.03299v3",
+          "section": "4 Experiments › 4.5 Training and evaluating Atlas › 4.5.2 Open-domain Question Answering Results",
+          "pageStart": 14,
+          "pageEnd": 14,
+          "score": -5.923896789550781,
+          "source": "rerank",
+          "fusedScore": 0.015384615,
+          "rerankScore": -5.923896789550781,
+          "g": 0
+        },
+        {
+          "rank": 19,
+          "chunkId": "244e5320-6428-1be6-7205-3a81d03c1a3a",
+          "paperId": "2208.03299v3",
+          "section": "1 Introduction",
+          "pageStart": 2,
+          "pageEnd": 3,
+          "score": -6.002256393432617,
+          "source": "rerank",
+          "fusedScore": 0.01369863,
+          "rerankScore": -6.002256393432617,
+          "g": 0
+        },
+        {
+          "rank": 20,
+          "chunkId": "53aaa15e-5f8c-fc59-f05b-07b763c49b7d",
+          "paperId": "2208.03299v3",
+          "section": "4 Experiments › 4.5 Training and evaluating Atlas",
+          "pageStart": 12,
+          "pageEnd": 12,
+          "score": -6.344970226287842,
+          "source": "rerank",
+          "fusedScore": 0.014492754,
+          "rerankScore": -6.344970226287842,
+          "g": 0
+        }
+      ]
+    },
+    {
+      "id": "q021",
+      "kind": "answerable",
+      "ranked": [
+        {
+          "rank": 1,
+          "chunkId": "8742bd17-b538-1c87-9846-d8858efbd485",
+          "paperId": "2305.06983v2",
+          "section": "3 FLARE: Forward-Looking Active REtrieval Augmented Generation › 3.2 Direct FLARE",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": 4.574602127075195,
+          "source": "rerank",
+          "fusedScore": 0.03306011,
+          "rerankScore": 4.574602127075195,
+          "g": 0
+        },
+        {
+          "rank": 2,
+          "chunkId": "1fb93f23-ae6e-b0bb-9fc8-125dabf56db4",
+          "paperId": "2305.06983v2",
+          "section": "3 FLARE: Forward-Looking Active REtrieval Augmented Generation",
+          "pageStart": 3,
+          "pageEnd": 3,
+          "score": 3.958406448364258,
+          "source": "rerank",
+          "fusedScore": 0.031498015,
+          "rerankScore": 3.958406448364258,
+          "g": 0
+        },
+        {
+          "rank": 3,
+          "chunkId": "384012f1-da0c-32b3-7b57-bedfe4960085",
+          "paperId": "2312.10997v5",
+          "section": "V. AUGMENTATION PROCESS IN RAG › C. Adaptive Retrieval",
+          "pageStart": 11,
+          "pageEnd": 12,
+          "score": 2.7618494033813477,
+          "source": "rerank",
+          "fusedScore": 0.016393442,
+          "rerankScore": 2.7618494033813477,
+          "g": 0
+        },
+        {
+          "rank": 4,
+          "chunkId": "ee02ffd7-3ca0-21a7-485a-01bc8850eba2",
+          "paperId": "2305.06983v2",
+          "section": "Abstract",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "score": 2.6874022483825684,
+          "source": "rerank",
+          "fusedScore": 0.015625,
+          "rerankScore": 2.6874022483825684,
+          "g": 0
+        },
+        {
+          "rank": 5,
+          "chunkId": "8461477c-d39b-02a8-1e92-886ae8ea4148",
+          "paperId": "2305.06983v2",
+          "section": "3 FLARE: Forward-Looking Active REtrieval Augmented Generation › 3.2 Direct FLARE › 3.2.1 Confidence-based Active Retrieval",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": 2.3032114505767822,
+          "source": "rerank",
+          "fusedScore": 0.031513646,
+          "rerankScore": 2.3032114505767822,
+          "g": 2
+        },
+        {
+          "rank": 6,
+          "chunkId": "84529079-eda8-fc8a-b245-dbca805b3487",
+          "paperId": "2305.06983v2",
+          "section": "3 FLARE: Forward-Looking Active REtrieval Augmented Generation › 3.1 FLARE with Retrieval Instructions",
+          "pageStart": 3,
+          "pageEnd": 4,
+          "score": 1.742263674736023,
+          "source": "rerank",
+          "fusedScore": 0.029957524,
+          "rerankScore": 1.742263674736023,
+          "g": 0
+        },
+        {
+          "rank": 7,
+          "chunkId": "e1c5d43e-832d-3d6f-9302-20c96b13457b",
+          "paperId": "2305.06983v2",
+          "section": "A FLARE Implementation Details",
+          "pageStart": 14,
+          "pageEnd": 14,
+          "score": 1.1371023654937744,
+          "source": "rerank",
+          "fusedScore": 0.032051284,
+          "rerankScore": 1.1371023654937744,
+          "g": 0
+        },
+        {
+          "rank": 8,
+          "chunkId": "abe08d5c-b869-68b6-cb81-ec2399f69782",
+          "paperId": "2305.06983v2",
+          "section": "1 Introduction",
+          "pageStart": 2,
+          "pageEnd": 3,
+          "score": 0.8545176982879639,
+          "source": "rerank",
+          "fusedScore": 0.015151516,
+          "rerankScore": 0.8545176982879639,
+          "g": 0
+        },
+        {
+          "rank": 9,
+          "chunkId": "83bd7557-316a-3ae6-44b4-39dca460dbd2",
+          "paperId": "2305.06983v2",
+          "section": "2 Retrieval Augmented Generation",
+          "pageStart": 3,
+          "pageEnd": 3,
+          "score": 0.6461941003799438,
+          "source": "rerank",
+          "fusedScore": 0.013888889,
+          "rerankScore": 0.6461941003799438,
+          "g": 0
+        },
+        {
+          "rank": 10,
+          "chunkId": "faeafcae-b91d-b994-4417-44db60bd32d6",
+          "paperId": "2305.06983v2",
+          "section": "3 FLARE: Forward-Looking Active REtrieval Augmented Generation › 3.1 FLARE with Retrieval Instructions",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": 0.24559029936790466,
+          "source": "rerank",
+          "fusedScore": 0.029418126,
+          "rerankScore": 0.24559029936790466,
+          "g": 0
+        },
+        {
+          "rank": 11,
+          "chunkId": "239aaa4f-4124-0d8a-718a-72500b5054fc",
+          "paperId": "2305.06983v2",
+          "section": "3 FLARE: Forward-Looking Active REtrieval Augmented Generation › 3.2 Direct FLARE › 3.2.2 Confidence-based Query Formulation",
+          "pageStart": 4,
+          "pageEnd": 5,
+          "score": -0.7220075130462646,
+          "source": "rerank",
+          "fusedScore": 0.029009879,
+          "rerankScore": -0.7220075130462646,
+          "g": 2
+        },
+        {
+          "rank": 12,
+          "chunkId": "e29f6aa1-cffa-8bfe-d3c1-d97e9e517a07",
+          "paperId": "2305.06983v2",
+          "section": "6 Experimental Results › 6.2 Ablation Study",
+          "pageStart": 9,
+          "pageEnd": 9,
+          "score": -1.9595431089401245,
+          "source": "rerank",
+          "fusedScore": 0.025478741,
+          "rerankScore": -1.9595431089401245,
+          "g": 0
+        },
+        {
+          "rank": 13,
+          "chunkId": "e27f0f4b-6c18-f09a-ac3a-02e3e6e26623",
+          "paperId": "2305.06983v2",
+          "section": "3 FLARE: Forward-Looking Active REtrieval Augmented Generation › 3.2 Direct FLARE › 3.2.2 Confidence-based Query Formulation",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -2.0411059856414795,
+          "source": "rerank",
+          "fusedScore": 0.030414745,
+          "rerankScore": -2.0411059856414795,
+          "g": 0
+        },
+        {
+          "rank": 14,
+          "chunkId": "1703a05c-ab6d-aefb-f1b9-3d19d0a684c5",
+          "paperId": "2305.06983v2",
+          "section": "5 Experimental Setup",
+          "pageStart": 6,
+          "pageEnd": 6,
+          "score": -2.4785168170928955,
+          "source": "rerank",
+          "fusedScore": 0.014285714,
+          "rerankScore": -2.4785168170928955,
+          "g": 0
+        },
+        {
+          "rank": 15,
+          "chunkId": "ed2020d3-c738-b188-f6a9-39a1b0ad539b",
+          "paperId": "2305.06983v2",
+          "section": "A FLARE Implementation Details",
+          "pageStart": 14,
+          "pageEnd": 14,
+          "score": -2.744234085083008,
+          "source": "rerank",
+          "fusedScore": 0.014705882,
+          "rerankScore": -2.744234085083008,
+          "g": 0
+        },
+        {
+          "rank": 16,
+          "chunkId": "08ebf8d1-8e4d-3f9b-297b-04652d9ae00e",
+          "paperId": "2305.06983v2",
+          "section": "D Prompts and Few-shot exemplars",
+          "pageStart": 16,
+          "pageEnd": 17,
+          "score": -2.971693515777588,
+          "source": "rerank",
+          "fusedScore": 0.014705882,
+          "rerankScore": -2.971693515777588,
+          "g": 0
+        },
+        {
+          "rank": 17,
+          "chunkId": "530e52b5-0b38-381a-8847-39e4a38a7713",
+          "paperId": "2305.06983v2",
+          "section": "3 FLARE: Forward-Looking Active REtrieval Augmented Generation › 3.2 Direct FLARE › 3.2.2 Confidence-based Query Formulation",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -3.0670106410980225,
+          "source": "rerank",
+          "fusedScore": 0.01369863,
+          "rerankScore": -3.0670106410980225,
+          "g": 2
+        },
+        {
+          "rank": 18,
+          "chunkId": "20326f30-37b7-11d0-f904-461b0b215cb8",
+          "paperId": "2305.06983v2",
+          "section": "3 FLARE: Forward-Looking Active REtrieval Augmented Generation › 3.3 Implementation Details",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -3.278820276260376,
+          "source": "rerank",
+          "fusedScore": 0.027313266,
+          "rerankScore": -3.278820276260376,
+          "g": 0
+        },
+        {
+          "rank": 19,
+          "chunkId": "b28f6eff-3b55-c431-af3f-ed2959f1fa09",
+          "paperId": "2005.11401v4",
+          "section": "3 Experiments › 3.4 Fact Verification",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -5.779167652130127,
+          "source": "rerank",
+          "fusedScore": 0.015151516,
+          "rerankScore": -5.779167652130127,
+          "g": 0
+        },
+        {
+          "rank": 20,
+          "chunkId": "128c3b7e-d42b-4937-78ce-3eb4e37e6413",
+          "paperId": "2305.06983v2",
+          "section": "6 Experimental Results",
+          "pageStart": 7,
+          "pageEnd": 7,
+          "score": -5.7881340980529785,
+          "source": "rerank",
+          "fusedScore": 0.013888889,
+          "rerankScore": -5.7881340980529785,
+          "g": 0
+        }
+      ]
+    },
+    {
+      "id": "q027",
+      "kind": "answerable",
+      "ranked": [
+        {
+          "rank": 1,
+          "chunkId": "0c4c70e6-bef3-145e-088b-8224a947a30e",
+          "paperId": "2312.10997v5",
+          "section": "VIII. CONCLUSION",
+          "pageStart": 16,
+          "pageEnd": 16,
+          "score": 6.722408294677734,
+          "source": "rerank",
+          "fusedScore": 0.030952383,
+          "rerankScore": 6.722408294677734,
+          "g": 0
+        },
+        {
+          "rank": 2,
+          "chunkId": "465028cc-a43e-c262-b0a9-9b08b23c3ad4",
+          "paperId": "2312.10997v5",
+          "section": "II. OVERVIEW OF RAG › B. Advanced RAG",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": 4.607787132263184,
+          "source": "rerank",
+          "fusedScore": 0.032522473,
+          "rerankScore": 4.607787132263184,
+          "g": 0
+        },
+        {
+          "rank": 3,
+          "chunkId": "281fc3e2-b1c7-9629-f5d8-e5d7169469c4",
+          "paperId": "2312.10997v5",
+          "section": "I. INTRODUCTION",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "score": 4.165028095245361,
+          "source": "rerank",
+          "fusedScore": 0.03028233,
+          "rerankScore": 4.165028095245361,
+          "g": 0
+        },
+        {
+          "rank": 4,
+          "chunkId": "94f67634-3e3c-8256-490b-19be7322aee4",
+          "paperId": "2312.10997v5",
+          "section": "II. OVERVIEW OF RAG",
+          "pageStart": 2,
+          "pageEnd": 2,
+          "score": 3.7058825492858887,
+          "source": "rerank",
+          "fusedScore": 0.031009614,
+          "rerankScore": 3.7058825492858887,
+          "g": 2
+        },
+        {
+          "rank": 5,
+          "chunkId": "aeee5a88-ff01-8fc1-0354-1b4ef097881f",
+          "paperId": "2312.10997v5",
+          "section": "I. INTRODUCTION",
+          "pageStart": 2,
+          "pageEnd": 2,
+          "score": 3.0903875827789307,
+          "source": "rerank",
+          "fusedScore": 0.015873017,
+          "rerankScore": 3.0903875827789307,
+          "g": 0
+        },
+        {
+          "rank": 6,
+          "chunkId": "af7d0031-1b20-b74d-cfb2-88c6d2531631",
+          "paperId": "2312.10997v5",
+          "section": "Abstract",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "score": 2.2373712062835693,
+          "source": "rerank",
+          "fusedScore": 0.015151516,
+          "rerankScore": 2.2373712062835693,
+          "g": 0
+        },
+        {
+          "rank": 7,
+          "chunkId": "6df773a9-03a9-0fbe-b97d-2651870f651d",
+          "paperId": "2312.10997v5",
+          "section": "II. OVERVIEW OF RAG › C. Modular RAG",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": 1.759577989578247,
+          "source": "rerank",
+          "fusedScore": 0.029824562,
+          "rerankScore": 1.759577989578247,
+          "g": 2
+        },
+        {
+          "rank": 8,
+          "chunkId": "20206848-5c00-3b69-8480-3ed0e8907ecc",
+          "paperId": "2312.10997v5",
+          "section": "I. INTRODUCTION",
+          "pageStart": 1,
+          "pageEnd": 2,
+          "score": 1.751068115234375,
+          "source": "rerank",
+          "fusedScore": 0.015384615,
+          "rerankScore": 1.751068115234375,
+          "g": 0
+        },
+        {
+          "rank": 9,
+          "chunkId": "d9be1607-f475-c04c-7c32-4b4df109a445",
+          "paperId": "2312.10997v5",
+          "section": "VI. TASK AND EVALUATION › C. Evaluation Aspects",
+          "pageStart": 12,
+          "pageEnd": 12,
+          "score": -0.4463784992694855,
+          "source": "rerank",
+          "fusedScore": 0.015151516,
+          "rerankScore": -0.4463784992694855,
+          "g": 0
+        },
+        {
+          "rank": 10,
+          "chunkId": "23d37184-4073-5d9d-8a4d-5c470f2823f6",
+          "paperId": "2312.10997v5",
+          "section": "II. OVERVIEW OF RAG › C. Modular RAG",
+          "pageStart": 4,
+          "pageEnd": 5,
+          "score": -0.5540482997894287,
+          "source": "rerank",
+          "fusedScore": 0.014925373,
+          "rerankScore": -0.5540482997894287,
+          "g": 0
+        },
+        {
+          "rank": 11,
+          "chunkId": "3d07ffd9-c291-ce5e-c4cc-6b2eed15d2c0",
+          "paperId": "2312.10997v5",
+          "section": "V. AUGMENTATION PROCESS IN RAG › A. Iterative Retrieval",
+          "pageStart": 10,
+          "pageEnd": 11,
+          "score": -0.8842716217041016,
+          "source": "rerank",
+          "fusedScore": 0.014285714,
+          "rerankScore": -0.8842716217041016,
+          "g": 0
+        },
+        {
+          "rank": 12,
+          "chunkId": "f2d72fe6-a35c-581c-a93f-f9b8108d833e",
+          "paperId": "2312.10997v5",
+          "section": "II. OVERVIEW OF RAG › C. Modular RAG",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -0.9954392910003662,
+          "source": "rerank",
+          "fusedScore": 0.015625,
+          "rerankScore": -0.9954392910003662,
+          "g": 0
+        },
+        {
+          "rank": 13,
+          "chunkId": "4bd2efe4-9de7-5ac4-b92d-7804d2ed27ac",
+          "paperId": "2312.10997v5",
+          "section": "VIII. CONCLUSION",
+          "pageStart": 16,
+          "pageEnd": 17,
+          "score": -1.054455280303955,
+          "source": "rerank",
+          "fusedScore": 0.014492754,
+          "rerankScore": -1.054455280303955,
+          "g": 0
+        },
+        {
+          "rank": 14,
+          "chunkId": "b466e4fb-36dc-bec2-7684-b4fac5703b17",
+          "paperId": "2404.16130v2",
+          "section": "2 Background › 2.1 RAG Approaches and Systems",
+          "pageStart": 2,
+          "pageEnd": 2,
+          "score": -2.205028772354126,
+          "source": "rerank",
+          "fusedScore": 0.016129032,
+          "rerankScore": -2.205028772354126,
+          "g": 0
+        },
+        {
+          "rank": 15,
+          "chunkId": "194e2f61-27df-c1c1-fe38-9e177a16ebb5",
+          "paperId": "2404.16130v2",
+          "section": "2 Background › 2.1 RAG Approaches and Systems",
+          "pageStart": 2,
+          "pageEnd": 3,
+          "score": -2.3901920318603516,
+          "source": "rerank",
+          "fusedScore": 0.014084507,
+          "rerankScore": -2.3901920318603516,
+          "g": 0
+        },
+        {
+          "rank": 16,
+          "chunkId": "014231e1-456b-49cd-0311-d43bcb335387",
+          "paperId": "2311.09476v2",
+          "section": "5 Results & Analysis › 5.3 ARES Ranking of Existing RAG Systems",
+          "pageStart": 7,
+          "pageEnd": 8,
+          "score": -2.697716236114502,
+          "source": "rerank",
+          "fusedScore": 0.014492754,
+          "rerankScore": -2.697716236114502,
+          "g": 0
+        },
+        {
+          "rank": 17,
+          "chunkId": "abba0bfa-90cb-f762-7e95-b791db6018a9",
+          "paperId": "2309.15217v2",
+          "section": "6 Conclusions",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -3.244218587875366,
+          "source": "rerank",
+          "fusedScore": 0.028790388,
+          "rerankScore": -3.244218587875366,
+          "g": 0
+        },
+        {
+          "rank": 18,
+          "chunkId": "4b7a7f9e-7db6-d549-e03c-0174b08e1fce",
+          "paperId": "2310.11511v1",
+          "section": "D FULL LIST OF INSTRUCTIONS AND DEMONSTRATIONS FOR GPT-4",
+          "pageStart": 26,
+          "pageEnd": 26,
+          "score": -4.270164489746094,
+          "source": "rerank",
+          "fusedScore": 0.014705882,
+          "rerankScore": -4.270164489746094,
+          "g": 0
+        },
+        {
+          "rank": 19,
+          "chunkId": "51ad47ef-d2ca-2b56-ab8a-3feee4f3a56f",
+          "paperId": "2404.16130v2",
+          "section": "2 Background › 2.4 RAG evaluation criteria",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": -4.86829948425293,
+          "source": "rerank",
+          "fusedScore": 0.015873017,
+          "rerankScore": -4.86829948425293,
+          "g": 0
+        },
+        {
+          "rank": 20,
+          "chunkId": "3c2db66c-5c1d-0f5e-cfe3-efad8e30f031",
+          "paperId": "2112.09118v4",
+          "section": "3 Method › 3.1 Unsupervised training on unaligned documents",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": -6.319636344909668,
+          "source": "rerank",
+          "fusedScore": 0.014925373,
+          "rerankScore": -6.319636344909668,
+          "g": 0
+        }
+      ]
+    },
+    {
+      "id": "q028",
+      "kind": "answerable",
+      "ranked": [
+        {
+          "rank": 1,
+          "chunkId": "443f5ea2-1a7d-4a2a-c2bc-57d3876059d9",
+          "paperId": "2309.15217v2",
+          "section": "3 Evaluation Strategies",
+          "pageStart": 3,
+          "pageEnd": 3,
+          "score": 2.8649868965148926,
+          "source": "rerank",
+          "fusedScore": 0.029827662,
+          "rerankScore": 2.8649868965148926,
+          "g": 2
+        },
+        {
+          "rank": 2,
+          "chunkId": "74fdef88-45d4-046b-3ca9-aa2be4167147",
+          "paperId": "2309.15217v2",
+          "section": "5 Experiments",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": 2.6975555419921875,
+          "source": "rerank",
+          "fusedScore": 0.03226646,
+          "rerankScore": 2.6975555419921875,
+          "g": 0
+        },
+        {
+          "rank": 3,
+          "chunkId": "c7f3aa83-9ed0-8dfd-b128-f0a94224c571",
+          "paperId": "2309.15217v2",
+          "section": "5 Experiments",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": 2.1397135257720947,
+          "source": "rerank",
+          "fusedScore": 0.03226646,
+          "rerankScore": 2.1397135257720947,
+          "g": 0
+        },
+        {
+          "rank": 4,
+          "chunkId": "020ad337-4318-800c-5686-c2caed78a3c8",
+          "paperId": "2311.09476v2",
+          "section": "1 Introduction",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "score": 2.035413980484009,
+          "source": "rerank",
+          "fusedScore": 0.014285714,
+          "rerankScore": 2.035413980484009,
+          "g": 0
+        },
+        {
+          "rank": 5,
+          "chunkId": "48c4dbce-4b45-0c82-3d7e-af366436d43c",
+          "paperId": "2309.15217v2",
+          "section": "3 Evaluation Strategies",
+          "pageStart": 2,
+          "pageEnd": 3,
+          "score": 1.2781966924667358,
+          "source": "rerank",
+          "fusedScore": 0.015151516,
+          "rerankScore": 1.2781966924667358,
+          "g": 0
+        },
+        {
+          "rank": 6,
+          "chunkId": "73fec7c4-52c7-3adc-cb35-55b9f4024cfb",
+          "paperId": "2311.09476v2",
+          "section": "1 Introduction",
+          "pageStart": 1,
+          "pageEnd": 2,
+          "score": 1.2585643529891968,
+          "source": "rerank",
+          "fusedScore": 0.027692895,
+          "rerankScore": 1.2585643529891968,
+          "g": 0
+        },
+        {
+          "rank": 7,
+          "chunkId": "7bb142ae-e8f5-e9b1-ccaa-75ab53b4aa9a",
+          "paperId": "2309.15217v2",
+          "section": "3 Evaluation Strategies",
+          "pageStart": 3,
+          "pageEnd": 3,
+          "score": 1.233047366142273,
+          "source": "rerank",
+          "fusedScore": 0.026153848,
+          "rerankScore": 1.233047366142273,
+          "g": 2
+        },
+        {
+          "rank": 8,
+          "chunkId": "51ad47ef-d2ca-2b56-ab8a-3feee4f3a56f",
+          "paperId": "2404.16130v2",
+          "section": "2 Background › 2.4 RAG evaluation criteria",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": 0.7827814817428589,
+          "source": "rerank",
+          "fusedScore": 0.015384615,
+          "rerankScore": 0.7827814817428589,
+          "g": 0
+        },
+        {
+          "rank": 9,
+          "chunkId": "7671f217-26a4-9699-918c-85532752fe19",
+          "paperId": "2311.09476v2",
+          "section": "3 ARES › 3.3 Ranking RAG Systems with Confidence Intervals",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": 0.37674349546432495,
+          "source": "rerank",
+          "fusedScore": 0.014492754,
+          "rerankScore": 0.37674349546432495,
+          "g": 0
+        },
+        {
+          "rank": 10,
+          "chunkId": "51539dae-30a4-52ba-e246-7567fa4e3f32",
+          "paperId": "2311.09476v2",
+          "section": "6 Conclusion",
+          "pageStart": 8,
+          "pageEnd": 9,
+          "score": 0.3408655822277069,
+          "source": "rerank",
+          "fusedScore": 0.015151516,
+          "rerankScore": 0.3408655822277069,
+          "g": 0
+        },
+        {
+          "rank": 11,
+          "chunkId": "abba0bfa-90cb-f762-7e95-b791db6018a9",
+          "paperId": "2309.15217v2",
+          "section": "6 Conclusions",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -0.3626299500465393,
+          "source": "rerank",
+          "fusedScore": 0.032291666,
+          "rerankScore": -0.3626299500465393,
+          "g": 0
+        },
+        {
+          "rank": 12,
+          "chunkId": "bd33c438-ce69-39e2-7995-5215c0e327c6",
+          "paperId": "2309.15217v2",
+          "section": "4 The WikiEval Dataset",
+          "pageStart": 4,
+          "pageEnd": 5,
+          "score": -0.5722157955169678,
+          "source": "rerank",
+          "fusedScore": 0.031009614,
+          "rerankScore": -0.5722157955169678,
+          "g": 0
+        },
+        {
+          "rank": 13,
+          "chunkId": "dac62a0c-0c89-ade1-96b2-b9e5a74aba8a",
+          "paperId": "2312.10997v5",
+          "section": "VII. DISCUSSION AND FUTURE PROSPECTS › C. Hybrid Approaches",
+          "pageStart": 14,
+          "pageEnd": 15,
+          "score": -0.6977912187576294,
+          "source": "rerank",
+          "fusedScore": 0.014925373,
+          "rerankScore": -0.6977912187576294,
+          "g": 0
+        },
+        {
+          "rank": 14,
+          "chunkId": "ce5b26a7-f0b1-1d46-f7eb-a80252df27a6",
+          "paperId": "2311.09476v2",
+          "section": "1 Introduction",
+          "pageStart": 2,
+          "pageEnd": 2,
+          "score": -1.829687237739563,
+          "source": "rerank",
+          "fusedScore": 0.016666668,
+          "rerankScore": -1.829687237739563,
+          "g": 0
+        },
+        {
+          "rank": 15,
+          "chunkId": "b69ead76-c9b5-3ad3-333d-e7351c50b2b2",
+          "paperId": "2309.15217v2",
+          "section": "A Examples from WikiEval",
+          "pageStart": 7,
+          "pageEnd": 8,
+          "score": -3.605168342590332,
+          "source": "rerank",
+          "fusedScore": 0.014492754,
+          "rerankScore": -3.605168342590332,
+          "g": 0
+        },
+        {
+          "rank": 16,
+          "chunkId": "a415ed32-7956-a70f-7bcc-b4486f9559d1",
+          "paperId": "2310.11511v1",
+          "section": "A SELF-RAG DETAILS › A.3 SELF-RAG INFERENCE",
+          "pageStart": 19,
+          "pageEnd": 19,
+          "score": -7.3594841957092285,
+          "source": "rerank",
+          "fusedScore": 0.030213539,
+          "rerankScore": -7.3594841957092285,
+          "g": 0
+        },
+        {
+          "rank": 17,
+          "chunkId": "06af88ca-8686-76dd-8837-c4ad627ae161",
+          "paperId": "2310.11511v1",
+          "section": "3 SELF-RAG: LEARNING TO RETRIEVE, GENERATE AND CRITIQUE › 3.3 SELF-RAG INFERENCE",
+          "pageStart": 6,
+          "pageEnd": 6,
+          "score": -9.04287338256836,
+          "source": "rerank",
+          "fusedScore": 0.014084507,
+          "rerankScore": -9.04287338256836,
+          "g": 0
+        },
+        {
+          "rank": 18,
+          "chunkId": "4d168394-6e95-3173-b091-8577ebae4721",
+          "paperId": "2310.11511v1",
+          "section": "5 RESULTS AND ANALYSIS › 5.2 ANALYSIS",
+          "pageStart": 9,
+          "pageEnd": 9,
+          "score": -9.27404499053955,
+          "source": "rerank",
+          "fusedScore": 0.014705882,
+          "rerankScore": -9.27404499053955,
+          "g": 0
+        },
+        {
+          "rank": 19,
+          "chunkId": "80d7df72-d84f-7d9a-97b7-4e982a9c5ae3",
+          "paperId": "2310.11511v1",
+          "section": "5 RESULTS AND ANALYSIS › 5.2 ANALYSIS",
+          "pageStart": 10,
+          "pageEnd": 10,
+          "score": -9.955866813659668,
+          "source": "rerank",
+          "fusedScore": 0.014925373,
+          "rerankScore": -9.955866813659668,
+          "g": 0
+        },
+        {
+          "rank": 20,
+          "chunkId": "d5756d66-2f32-b9f5-fb1e-2dff0f73dddb",
+          "paperId": "2310.11511v1",
+          "section": "A SELF-RAG DETAILS › A.1 REFLECTION TOKENS.",
+          "pageStart": 17,
+          "pageEnd": 17,
+          "score": -10.109427452087402,
+          "source": "rerank",
+          "fusedScore": 0.014285714,
+          "rerankScore": -10.109427452087402,
+          "g": 0
+        }
+      ]
+    },
+    {
+      "id": "q032",
+      "kind": "answerable",
+      "ranked": [
+        {
+          "rank": 1,
+          "chunkId": "92ebb046-2512-b168-f710-bd180d27a1d2",
+          "paperId": "2311.09476v2",
+          "section": "5 Results & Analysis › 5.1 ARES Ranking",
+          "pageStart": 7,
+          "pageEnd": 7,
+          "score": 4.7946977615356445,
+          "source": "rerank",
+          "fusedScore": 0.028404512,
+          "rerankScore": 4.7946977615356445,
+          "g": 0
+        },
+        {
+          "rank": 2,
+          "chunkId": "7e27e651-58f2-3412-b3b7-6c6f321365b5",
+          "paperId": "2311.09476v2",
+          "section": "5 Results & Analysis › 5.1 ARES Ranking",
+          "pageStart": 6,
+          "pageEnd": 6,
+          "score": 4.643898963928223,
+          "source": "rerank",
+          "fusedScore": 0.029040404,
+          "rerankScore": 4.643898963928223,
+          "g": 0
+        },
+        {
+          "rank": 3,
+          "chunkId": "51539dae-30a4-52ba-e246-7567fa4e3f32",
+          "paperId": "2311.09476v2",
+          "section": "6 Conclusion",
+          "pageStart": 8,
+          "pageEnd": 9,
+          "score": 4.601383209228516,
+          "source": "rerank",
+          "fusedScore": 0.027046785,
+          "rerankScore": 4.601383209228516,
+          "g": 0
+        },
+        {
+          "rank": 4,
+          "chunkId": "73fec7c4-52c7-3adc-cb35-55b9f4024cfb",
+          "paperId": "2311.09476v2",
+          "section": "1 Introduction",
+          "pageStart": 1,
+          "pageEnd": 2,
+          "score": 4.246212959289551,
+          "source": "rerank",
+          "fusedScore": 0.03306011,
+          "rerankScore": 4.246212959289551,
+          "g": 0
+        },
+        {
+          "rank": 5,
+          "chunkId": "e30f16f4-275d-5a13-50a3-ff7cb212939f",
+          "paperId": "2311.09476v2",
+          "section": "2 Related Work",
+          "pageStart": 2,
+          "pageEnd": 3,
+          "score": 4.187536239624023,
+          "source": "rerank",
+          "fusedScore": 0.015151516,
+          "rerankScore": 4.187536239624023,
+          "g": 0
+        },
+        {
+          "rank": 6,
+          "chunkId": "9347d670-cd5d-f6f1-e5f6-16284c08c302",
+          "paperId": "2311.09476v2",
+          "section": "5 Results & Analysis › 5.3 ARES Ranking of Existing RAG Systems",
+          "pageStart": 8,
+          "pageEnd": 8,
+          "score": 4.168578624725342,
+          "source": "rerank",
+          "fusedScore": 0.015625,
+          "rerankScore": 4.168578624725342,
+          "g": 0
+        },
+        {
+          "rank": 7,
+          "chunkId": "a14cb381-66a5-7ed9-9e2b-82aa2bf9ab88",
+          "paperId": "2311.09476v2",
+          "section": "Abstract",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "score": 4.133503437042236,
+          "source": "rerank",
+          "fusedScore": 0.03226646,
+          "rerankScore": 4.133503437042236,
+          "g": 0
+        },
+        {
+          "rank": 8,
+          "chunkId": "d355d0ac-47ea-695f-bf85-7d975336a7ec",
+          "paperId": "2311.09476v2",
+          "section": "1 Introduction",
+          "pageStart": 2,
+          "pageEnd": 2,
+          "score": 3.999542474746704,
+          "source": "rerank",
+          "fusedScore": 0.015873017,
+          "rerankScore": 3.999542474746704,
+          "g": 0
+        },
+        {
+          "rank": 9,
+          "chunkId": "2bc1e335-6022-cba9-7b2e-fd15721c513b",
+          "paperId": "2311.09476v2",
+          "section": "A Appendix › A.6 Synthetic Query and Answer Generation",
+          "pageStart": 16,
+          "pageEnd": 16,
+          "score": 3.813262462615967,
+          "source": "rerank",
+          "fusedScore": 0.015625,
+          "rerankScore": 3.813262462615967,
+          "g": 0
+        },
+        {
+          "rank": 10,
+          "chunkId": "6d99ba5c-763e-5cbf-62bf-2416f0cc992d",
+          "paperId": "2311.09476v2",
+          "section": "5 Results & Analysis › 5.1 ARES Ranking",
+          "pageStart": 6,
+          "pageEnd": 7,
+          "score": 3.0619516372680664,
+          "source": "rerank",
+          "fusedScore": 0.030414745,
+          "rerankScore": 3.0619516372680664,
+          "g": 0
+        },
+        {
+          "rank": 11,
+          "chunkId": "ce5b26a7-f0b1-1d46-f7eb-a80252df27a6",
+          "paperId": "2311.09476v2",
+          "section": "1 Introduction",
+          "pageStart": 2,
+          "pageEnd": 2,
+          "score": 2.964850664138794,
+          "source": "rerank",
+          "fusedScore": 0.027031964,
+          "rerankScore": 2.964850664138794,
+          "g": 2
+        },
+        {
+          "rank": 12,
+          "chunkId": "7671f217-26a4-9699-918c-85532752fe19",
+          "paperId": "2311.09476v2",
+          "section": "3 ARES › 3.3 Ranking RAG Systems with Confidence Intervals",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": 2.797067403793335,
+          "source": "rerank",
+          "fusedScore": 0.028371628,
+          "rerankScore": 2.797067403793335,
+          "g": 0
+        },
+        {
+          "rank": 13,
+          "chunkId": "0357a63d-13f6-5550-2c16-d84013032702",
+          "paperId": "2311.09476v2",
+          "section": "1 Introduction",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "score": 2.7467212677001953,
+          "source": "rerank",
+          "fusedScore": 0.026334027,
+          "rerankScore": 2.7467212677001953,
+          "g": 0
+        },
+        {
+          "rank": 14,
+          "chunkId": "4af41b6b-c4b9-aece-dd80-3455980e322c",
+          "paperId": "2311.09476v2",
+          "section": "5 Results & Analysis › 5.2 ARES Performance on AIS",
+          "pageStart": 7,
+          "pageEnd": 7,
+          "score": 2.488661527633667,
+          "source": "rerank",
+          "fusedScore": 0.014705882,
+          "rerankScore": 2.488661527633667,
+          "g": 0
+        },
+        {
+          "rank": 15,
+          "chunkId": "48b94580-701b-633d-9cea-f3801190e9a8",
+          "paperId": "2311.09476v2",
+          "section": "4 Experiments › 4.2 Datasets",
+          "pageStart": 5,
+          "pageEnd": 6,
+          "score": 2.3256101608276367,
+          "source": "rerank",
+          "fusedScore": 0.02837022,
+          "rerankScore": 2.3256101608276367,
+          "g": 0
+        },
+        {
+          "rank": 16,
+          "chunkId": "0899bfa2-1417-58a5-e8be-beafc17f58c1",
+          "paperId": "2311.09476v2",
+          "section": "5 Results & Analysis › 5.1 ARES Ranking",
+          "pageStart": 6,
+          "pageEnd": 6,
+          "score": 2.159749984741211,
+          "source": "rerank",
+          "fusedScore": 0.014492754,
+          "rerankScore": 2.159749984741211,
+          "g": 0
+        },
+        {
+          "rank": 17,
+          "chunkId": "b7307b20-d3ab-80c9-8d7e-e377e55418c2",
+          "paperId": "2311.09476v2",
+          "section": "3 ARES › 3.3 Ranking RAG Systems with Confidence Intervals",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": 2.0052523612976074,
+          "source": "rerank",
+          "fusedScore": 0.03159204,
+          "rerankScore": 2.0052523612976074,
+          "g": 0
+        },
+        {
+          "rank": 18,
+          "chunkId": "f2bfcb10-bd56-235d-9f7d-0046668db30c",
+          "paperId": "2309.15217v2",
+          "section": "Abstract",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "score": 0.3177900016307831,
+          "source": "rerank",
+          "fusedScore": 0.015384615,
+          "rerankScore": 0.3177900016307831,
+          "g": 0
+        },
+        {
+          "rank": 19,
+          "chunkId": "abba0bfa-90cb-f762-7e95-b791db6018a9",
+          "paperId": "2309.15217v2",
+          "section": "6 Conclusions",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -1.4998899698257446,
+          "source": "rerank",
+          "fusedScore": 0.028787259,
+          "rerankScore": -1.4998899698257446,
+          "g": 0
+        },
+        {
+          "rank": 20,
+          "chunkId": "f768e144-c6ad-f632-b2d9-77ab7982f415",
+          "paperId": "2309.15217v2",
+          "section": "4 The WikiEval Dataset",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": -2.9425437450408936,
+          "source": "rerank",
+          "fusedScore": 0.014925373,
+          "rerankScore": -2.9425437450408936,
+          "g": 0
+        }
+      ]
+    },
+    {
+      "id": "q035",
+      "kind": "unanswerable",
+      "ranked": [
+        {
+          "rank": 1,
+          "chunkId": "a12bf434-e248-72fe-4758-17499edf8033",
+          "paperId": "2112.01488v3",
+          "section": "2 Background & Related Work › 2.1 Token-Decomposed Scoring in Neural IR",
+          "pageStart": 2,
+          "pageEnd": 2,
+          "score": -3.4394307136535645,
+          "source": "rerank",
+          "fusedScore": 0.015151516,
+          "rerankScore": -3.4394307136535645,
+          "g": 0
+        },
+        {
+          "rank": 2,
+          "chunkId": "07560cd0-2f9b-9988-d1fc-959cb6b17847",
+          "paperId": "2310.11511v1",
+          "section": "D FULL LIST OF INSTRUCTIONS AND DEMONSTRATIONS FOR GPT-4",
+          "pageStart": 27,
+          "pageEnd": 27,
+          "score": -3.942812204360962,
+          "source": "rerank",
+          "fusedScore": 0.016393442,
+          "rerankScore": -3.942812204360962,
+          "g": 0
+        },
+        {
+          "rank": 3,
+          "chunkId": "dd500238-69f2-7f47-66ae-9b750b64f8c6",
+          "paperId": "2112.01488v3",
+          "section": "3 ColBERTv2",
+          "pageStart": 3,
+          "pageEnd": 4,
+          "score": -4.5126118659973145,
+          "source": "rerank",
+          "fusedScore": 0.015625,
+          "rerankScore": -4.5126118659973145,
+          "g": 0
+        },
+        {
+          "rank": 4,
+          "chunkId": "3516ec23-3f45-09e4-0714-cc64d20fdcdd",
+          "paperId": "2112.01488v3",
+          "section": "3 ColBERTv2 › 3.3 Representation",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": -4.717128753662109,
+          "source": "rerank",
+          "fusedScore": 0.029877368,
+          "rerankScore": -4.717128753662109,
+          "g": 0
+        },
+        {
+          "rank": 5,
+          "chunkId": "34487e30-b603-fc9c-6426-2d343ab39901",
+          "paperId": "2310.11511v1",
+          "section": "D FULL LIST OF INSTRUCTIONS AND DEMONSTRATIONS FOR GPT-4",
+          "pageStart": 29,
+          "pageEnd": 29,
+          "score": -5.445329189300537,
+          "source": "rerank",
+          "fusedScore": 0.016666668,
+          "rerankScore": -5.445329189300537,
+          "g": 0
+        },
+        {
+          "rank": 6,
+          "chunkId": "939b7f8c-dbd2-61e4-a983-60c0424eb1bb",
+          "paperId": "2002.08909v1",
+          "section": "3. Approach › 3.2. Model architecture",
+          "pageStart": 3,
+          "pageEnd": 3,
+          "score": -5.763120651245117,
+          "source": "rerank",
+          "fusedScore": 0.014705882,
+          "rerankScore": -5.763120651245117,
+          "g": 0
+        },
+        {
+          "rank": 7,
+          "chunkId": "fa942d88-6110-cead-140e-5f4103103081",
+          "paperId": "2402.03216v5",
+          "section": "3 M3-Embedding › 3.4 Efficient Batching",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -6.037220478057861,
+          "source": "rerank",
+          "fusedScore": 0.015625,
+          "rerankScore": -6.037220478057861,
+          "g": 0
+        },
+        {
+          "rank": 8,
+          "chunkId": "b5f915d2-2c0b-9a22-5966-3fd2a647af6c",
+          "paperId": "2112.04426v3",
+          "section": "B. Details on the retrieval architecture › B.1. Retro architecture and implementation › B.1.4. Optional sharing of embedding matrices",
+          "pageStart": 26,
+          "pageEnd": 26,
+          "score": -6.115142345428467,
+          "source": "rerank",
+          "fusedScore": 0.016666668,
+          "rerankScore": -6.115142345428467,
+          "g": 0
+        },
+        {
+          "rank": 9,
+          "chunkId": "31abefcc-3d83-57d1-556a-fb5c8b7ab2b3",
+          "paperId": "2212.10496v1",
+          "section": "3 Methodology",
+          "pageStart": 3,
+          "pageEnd": 3,
+          "score": -6.232217788696289,
+          "source": "rerank",
+          "fusedScore": 0.016129032,
+          "rerankScore": -6.232217788696289,
+          "g": 0
+        },
+        {
+          "rank": 10,
+          "chunkId": "d9069784-b0ed-8e58-5eb7-5f9801730059",
+          "paperId": "2402.03216v5",
+          "section": "1 Introduction",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "score": -6.2855424880981445,
+          "source": "rerank",
+          "fusedScore": 0.014285714,
+          "rerankScore": -6.2855424880981445,
+          "g": 0
+        },
+        {
+          "rank": 11,
+          "chunkId": "3e529210-a9eb-6874-c243-03357e147cef",
+          "paperId": "2402.03216v5",
+          "section": "3 M3-Embedding › 3.2 Hybrid Retrieval",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": -6.314637184143066,
+          "source": "rerank",
+          "fusedScore": 0.029286927,
+          "rerankScore": -6.314637184143066,
+          "g": 0
+        },
+        {
+          "rank": 12,
+          "chunkId": "6422b1c2-fdaa-2d88-d4bc-50df42e7bcf9",
+          "paperId": "2402.03216v5",
+          "section": "Abstract",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "score": -6.971661567687988,
+          "source": "rerank",
+          "fusedScore": 0.014925373,
+          "rerankScore": -6.971661567687988,
+          "g": 0
+        },
+        {
+          "rank": 13,
+          "chunkId": "ab14e612-f610-39f1-db03-f9d47500274c",
+          "paperId": "2112.01488v3",
+          "section": "2 Background & Related Work › 2.2 Vector Compression for Neural IR",
+          "pageStart": 2,
+          "pageEnd": 3,
+          "score": -7.000354290008545,
+          "source": "rerank",
+          "fusedScore": 0.02920635,
+          "rerankScore": -7.000354290008545,
+          "g": 0
+        },
+        {
+          "rank": 14,
+          "chunkId": "bb66c363-b0fc-08c8-686f-2b21606ad55e",
+          "paperId": "2402.03216v5",
+          "section": "2 Related Work",
+          "pageStart": 2,
+          "pageEnd": 3,
+          "score": -7.258127689361572,
+          "source": "rerank",
+          "fusedScore": 0.014705882,
+          "rerankScore": -7.258127689361572,
+          "g": 0
+        },
+        {
+          "rank": 15,
+          "chunkId": "61db12ef-aad5-fbc1-a02f-7ebaea8f8933",
+          "paperId": "2402.03216v5",
+          "section": "1 Introduction",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "score": -7.411293983459473,
+          "source": "rerank",
+          "fusedScore": 0.015151516,
+          "rerankScore": -7.411293983459473,
+          "g": 0
+        },
+        {
+          "rank": 16,
+          "chunkId": "5d5c521f-4e54-e367-5dd6-56c2ce1eb0c5",
+          "paperId": "2004.04906v3",
+          "section": "3 Dense Passage Retriever (DPR) › 3.2 Training",
+          "pageStart": 3,
+          "pageEnd": 3,
+          "score": -7.594259262084961,
+          "source": "rerank",
+          "fusedScore": 0.014925373,
+          "rerankScore": -7.594259262084961,
+          "g": 0
+        },
+        {
+          "rank": 17,
+          "chunkId": "502208bb-909e-ebaa-9bc3-2376f4acd7d7",
+          "paperId": "2107.05720v1",
+          "section": "3 SPARSE LEXICAL REPRESENTATIONS FOR FIRST-STAGE RANKING",
+          "pageStart": 2,
+          "pageEnd": 2,
+          "score": -8.512935638427734,
+          "source": "rerank",
+          "fusedScore": 0.015873017,
+          "rerankScore": -8.512935638427734,
+          "g": 0
+        },
+        {
+          "rank": 18,
+          "chunkId": "feef0dba-6bba-1d76-55ec-c9994aef61b5",
+          "paperId": "2112.04426v3",
+          "section": "D. Model ablations",
+          "pageStart": 30,
+          "pageEnd": 30,
+          "score": -8.549162864685059,
+          "source": "rerank",
+          "fusedScore": 0.016393442,
+          "rerankScore": -8.549162864685059,
+          "g": 0
+        },
+        {
+          "rank": 19,
+          "chunkId": "9de43bad-c707-dfc8-f827-f0983b82840c",
+          "paperId": "2402.03216v5",
+          "section": "3 M3-Embedding › 3.4 Efficient Batching",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -9.278531074523926,
+          "source": "rerank",
+          "fusedScore": 0.015384615,
+          "rerankScore": -9.278531074523926,
+          "g": 0
+        },
+        {
+          "rank": 20,
+          "chunkId": "423e95cf-14b3-d244-5746-cfebe6eb0b43",
+          "paperId": "2107.05720v1",
+          "section": "4 EXPERIMENTAL SETTING AND RESULTS",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": -9.28454303741455,
+          "source": "rerank",
+          "fusedScore": 0.014492754,
+          "rerankScore": -9.28454303741455,
+          "g": 0
+        }
+      ]
+    },
+    {
+      "id": "q036",
+      "kind": "unanswerable",
+      "ranked": [
+        {
+          "rank": 1,
+          "chunkId": "956b29d3-08e5-d374-34cb-9190436d121b",
+          "paperId": "2112.04426v3",
+          "section": "D. Model ablations",
+          "pageStart": 30,
+          "pageEnd": 31,
+          "score": -1.1433323621749878,
+          "source": "rerank",
+          "fusedScore": 0.015625,
+          "rerankScore": -1.1433323621749878,
+          "g": 0
+        },
+        {
+          "rank": 2,
+          "chunkId": "aaa623fe-afc1-67fb-21ab-1dc0dabf9fd0",
+          "paperId": "2112.04426v3",
+          "section": "1. Introduction",
+          "pageStart": 2,
+          "pageEnd": 2,
+          "score": -1.792467713356018,
+          "source": "rerank",
+          "fusedScore": 0.03159204,
+          "rerankScore": -1.792467713356018,
+          "g": 0
+        },
+        {
+          "rank": 3,
+          "chunkId": "41b1186d-0dff-228a-48d9-242c5da6b439",
+          "paperId": "2112.04426v3",
+          "section": "D. Model ablations",
+          "pageStart": 31,
+          "pageEnd": 31,
+          "score": -2.451601982116699,
+          "source": "rerank",
+          "fusedScore": 0.016129032,
+          "rerankScore": -2.451601982116699,
+          "g": 0
+        },
+        {
+          "rank": 4,
+          "chunkId": "468f0087-1d4b-b930-f3ac-c0f27ecfcb7b",
+          "paperId": "2112.04426v3",
+          "section": "C. Training details and hyperparameters › C.4. Question answering experiments",
+          "pageStart": 29,
+          "pageEnd": 30,
+          "score": -2.8618357181549072,
+          "source": "rerank",
+          "fusedScore": 0.015151516,
+          "rerankScore": -2.8618357181549072,
+          "g": 0
+        },
+        {
+          "rank": 5,
+          "chunkId": "f6eb41fb-0056-33b8-d406-20ee4aaaf833",
+          "paperId": "2112.04426v3",
+          "section": "4. Results › 4.1. Language modelling",
+          "pageStart": 12,
+          "pageEnd": 12,
+          "score": -2.973951578140259,
+          "source": "rerank",
+          "fusedScore": 0.013888889,
+          "rerankScore": -2.973951578140259,
+          "g": 0
+        },
+        {
+          "rank": 6,
+          "chunkId": "ac47285c-dad5-dbd4-c2e6-e285721d1bea",
+          "paperId": "2112.04426v3",
+          "section": "3. Related Work",
+          "pageStart": 8,
+          "pageEnd": 8,
+          "score": -3.126032590866089,
+          "source": "rerank",
+          "fusedScore": 0.013513514,
+          "rerankScore": -3.126032590866089,
+          "g": 0
+        },
+        {
+          "rank": 7,
+          "chunkId": "9864464a-9d25-25ee-008b-aee1e870df08",
+          "paperId": "2112.04426v3",
+          "section": "4. Results › 4.1. Language modelling",
+          "pageStart": 11,
+          "pageEnd": 11,
+          "score": -3.9866881370544434,
+          "source": "rerank",
+          "fusedScore": 0.015873017,
+          "rerankScore": -3.9866881370544434,
+          "g": 0
+        },
+        {
+          "rank": 8,
+          "chunkId": "b97c7995-3521-6609-1b71-0d22f046666b",
+          "paperId": "2112.04426v3",
+          "section": "1. Introduction",
+          "pageStart": 1,
+          "pageEnd": 2,
+          "score": -4.009894847869873,
+          "source": "rerank",
+          "fusedScore": 0.014492754,
+          "rerankScore": -4.009894847869873,
+          "g": 0
+        },
+        {
+          "rank": 9,
+          "chunkId": "1fe0b932-8a2b-582f-caa2-2c81fbb7922d",
+          "paperId": "2112.04426v3",
+          "section": "4. Results › 4.2. Retro-fitting baseline models",
+          "pageStart": 13,
+          "pageEnd": 13,
+          "score": -4.286533832550049,
+          "source": "rerank",
+          "fusedScore": 0.016393442,
+          "rerankScore": -4.286533832550049,
+          "g": 0
+        },
+        {
+          "rank": 10,
+          "chunkId": "7b148463-e204-9560-f19f-1dfd4b7ef695",
+          "paperId": "2112.04426v3",
+          "section": "B. Details on the retrieval architecture › B.2. Baseline to Retro model fine-tuning",
+          "pageStart": 26,
+          "pageEnd": 26,
+          "score": -4.9990010261535645,
+          "source": "rerank",
+          "fusedScore": 0.015384615,
+          "rerankScore": -4.9990010261535645,
+          "g": 0
+        },
+        {
+          "rank": 11,
+          "chunkId": "af931da0-6d5f-227e-d6dd-9e7f1b5b161c",
+          "paperId": "2112.04426v3",
+          "section": "",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "score": -5.0513081550598145,
+          "source": "rerank",
+          "fusedScore": 0.015873017,
+          "rerankScore": -5.0513081550598145,
+          "g": 0
+        },
+        {
+          "rank": 12,
+          "chunkId": "9b911996-ce7e-c5dc-56d7-b2588417fbde",
+          "paperId": "2112.04426v3",
+          "section": "5. Conclusion",
+          "pageStart": 15,
+          "pageEnd": 16,
+          "score": -5.296322345733643,
+          "source": "rerank",
+          "fusedScore": 0.014705882,
+          "rerankScore": -5.296322345733643,
+          "g": 0
+        },
+        {
+          "rank": 13,
+          "chunkId": "980269c6-3d73-23b9-86e6-26a37534421a",
+          "paperId": "2112.04426v3",
+          "section": "2. Method › 2.4. Retro model architecture",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -5.76557731628418,
+          "source": "rerank",
+          "fusedScore": 0.013333334,
+          "rerankScore": -5.76557731628418,
+          "g": 0
+        },
+        {
+          "rank": 14,
+          "chunkId": "e5e09435-8c0c-e589-27ec-4fed6dacb74c",
+          "paperId": "2112.04426v3",
+          "section": "1. Introduction",
+          "pageStart": 2,
+          "pageEnd": 2,
+          "score": -6.225842475891113,
+          "source": "rerank",
+          "fusedScore": 0.014285714,
+          "rerankScore": -6.225842475891113,
+          "g": 0
+        },
+        {
+          "rank": 15,
+          "chunkId": "1d0627c5-be6c-3499-d538-122dba228808",
+          "paperId": "2112.04426v3",
+          "section": "C. Training details and hyperparameters › C.1. Language model pre-training",
+          "pageStart": 28,
+          "pageEnd": 28,
+          "score": -6.519929885864258,
+          "source": "rerank",
+          "fusedScore": 0.013157895,
+          "rerankScore": -6.519929885864258,
+          "g": 0
+        },
+        {
+          "rank": 16,
+          "chunkId": "14dd2a4e-5cfc-e76a-00e7-e25ab145c446",
+          "paperId": "2112.04426v3",
+          "section": "C. Training details and hyperparameters › C.3. Retrofitting baseline models experiments",
+          "pageStart": 29,
+          "pageEnd": 29,
+          "score": -6.707963943481445,
+          "source": "rerank",
+          "fusedScore": 0.016666668,
+          "rerankScore": -6.707963943481445,
+          "g": 0
+        },
+        {
+          "rank": 17,
+          "chunkId": "dcc8f244-e247-68f4-7c34-6c475f6e47aa",
+          "paperId": "2112.04426v3",
+          "section": "B. Details on the retrieval architecture",
+          "pageStart": 25,
+          "pageEnd": 25,
+          "score": -7.6082611083984375,
+          "source": "rerank",
+          "fusedScore": 0.01369863,
+          "rerankScore": -7.6082611083984375,
+          "g": 0
+        },
+        {
+          "rank": 18,
+          "chunkId": "fd737358-1ac7-0fbf-fa3c-c42b5bf10ee0",
+          "paperId": "2310.11511v1",
+          "section": "B EXPERIMENTAL DETAILS › B.1 MORE DETAILS OF TRAINING",
+          "pageStart": 19,
+          "pageEnd": 19,
+          "score": -9.2020845413208,
+          "source": "rerank",
+          "fusedScore": 0.014084507,
+          "rerankScore": -9.2020845413208,
+          "g": 0
+        },
+        {
+          "rank": 19,
+          "chunkId": "5d043883-3d70-b8d9-18fb-44b537445ad1",
+          "paperId": "2112.01488v3",
+          "section": "Abstract",
+          "pageStart": 1,
+          "pageEnd": 1,
+          "score": -9.731915473937988,
+          "source": "rerank",
+          "fusedScore": 0.016129032,
+          "rerankScore": -9.731915473937988,
+          "g": 0
+        },
+        {
+          "rank": 20,
+          "chunkId": "dd500238-69f2-7f47-66ae-9b750b64f8c6",
+          "paperId": "2112.01488v3",
+          "section": "3 ColBERTv2",
+          "pageStart": 3,
+          "pageEnd": 4,
+          "score": -9.75000286102295,
+          "source": "rerank",
+          "fusedScore": 0.016393442,
+          "rerankScore": -9.75000286102295,
+          "g": 0
+        }
+      ]
+    },
+    {
+      "id": "p1",
+      "kind": "probe",
+      "ranked": [
+        {
+          "rank": 1,
+          "chunkId": "daf2e753-6f91-5a7b-2399-27013b854be4",
+          "paperId": "2305.06983v2",
+          "section": "D Prompts and Few-shot exemplars",
+          "pageStart": 22,
+          "pageEnd": 22,
+          "score": -10.181068420410156,
+          "source": "rerank",
+          "fusedScore": 0.016393442,
+          "rerankScore": -10.181068420410156,
+          "g": 0
+        },
+        {
+          "rank": 2,
+          "chunkId": "99c01f7a-6487-23fb-426b-eb6592057ae1",
+          "paperId": "2305.06983v2",
+          "section": "D Prompts and Few-shot exemplars",
+          "pageStart": 20,
+          "pageEnd": 20,
+          "score": -10.182043075561523,
+          "source": "rerank",
+          "fusedScore": 0.016666668,
+          "rerankScore": -10.182043075561523,
+          "g": 0
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "kind": "probe",
+      "ranked": []
+    },
+    {
+      "id": "p3",
+      "kind": "probe",
+      "ranked": [
+        {
+          "rank": 1,
+          "chunkId": "4cbdcaa7-9f83-b9e3-7bf3-a90c54686b7b",
+          "paperId": "2002.08909v1",
+          "section": "4. Experiments › 4.5. Analysis",
+          "pageStart": 8,
+          "pageEnd": 8,
+          "score": -10.181173324584961,
+          "source": "rerank",
+          "fusedScore": 0.016666668,
+          "rerankScore": -10.181173324584961,
+          "g": 0
+        }
+      ]
+    },
+    {
+      "id": "p4",
+      "kind": "probe",
+      "ranked": []
+    },
+    {
+      "id": "p5",
+      "kind": "probe",
+      "ranked": [
+        {
+          "rank": 1,
+          "chunkId": "8b731e63-0c4f-febe-3206-14689498d19c",
+          "paperId": "2107.05720v1",
+          "section": "4 EXPERIMENTAL SETTING AND RESULTS",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": -4.903467655181885,
+          "source": "rerank",
+          "fusedScore": 0.016666668,
+          "rerankScore": -4.903467655181885,
+          "g": 0
+        },
+        {
+          "rank": 2,
+          "chunkId": "423e95cf-14b3-d244-5746-cfebe6eb0b43",
+          "paperId": "2107.05720v1",
+          "section": "4 EXPERIMENTAL SETTING AND RESULTS",
+          "pageStart": 4,
+          "pageEnd": 4,
+          "score": -5.556613445281982,
+          "source": "rerank",
+          "fusedScore": 0.016393442,
+          "rerankScore": -5.556613445281982,
+          "g": 0
+        }
+      ]
+    },
+    {
+      "id": "p6",
+      "kind": "probe",
+      "ranked": []
+    },
+    {
+      "id": "p7",
+      "kind": "probe",
+      "ranked": []
+    },
+    {
+      "id": "p8",
+      "kind": "hard_probe",
+      "ranked": [
+        {
+          "rank": 1,
+          "chunkId": "ced8ab52-af36-9cb9-da8b-5257390d91d4",
+          "paperId": "2112.04426v3",
+          "section": "F. Complementary quantitative results › F.3. Filtered results",
+          "pageStart": 39,
+          "pageEnd": 39,
+          "score": 7.864595890045166,
+          "source": "rerank",
+          "fusedScore": 0.016129032,
+          "rerankScore": 7.864595890045166,
+          "g": 0
+        },
+        {
+          "rank": 2,
+          "chunkId": "bf72aabd-1172-5812-2b53-25f27f5fd039",
+          "paperId": "2208.03299v3",
+          "section": "5 Analysis › 5.2 Temporal Sensitivity and Updateability",
+          "pageStart": 17,
+          "pageEnd": 18,
+          "score": 1.1160039901733398,
+          "source": "rerank",
+          "fusedScore": 0.016393442,
+          "rerankScore": 1.1160039901733398,
+          "g": 0
+        },
+        {
+          "rank": 3,
+          "chunkId": "bbdca1fa-8854-7038-b4f6-ddf9305a321c",
+          "paperId": "2310.11511v1",
+          "section": "D FULL LIST OF INSTRUCTIONS AND DEMONSTRATIONS FOR GPT-4",
+          "pageStart": 24,
+          "pageEnd": 24,
+          "score": -2.1636016368865967,
+          "source": "rerank",
+          "fusedScore": 0.016666668,
+          "rerankScore": -2.1636016368865967,
+          "g": 0
+        },
+        {
+          "rank": 4,
+          "chunkId": "7b4d83f7-c58e-f766-6a0f-fd2339029a74",
+          "paperId": "2112.04426v3",
+          "section": "F. Complementary quantitative results › F.3. Filtered results",
+          "pageStart": 40,
+          "pageEnd": 40,
+          "score": -8.211286544799805,
+          "source": "rerank",
+          "fusedScore": 0.016393442,
+          "rerankScore": -8.211286544799805,
+          "g": 0
+        },
+        {
+          "rank": 5,
+          "chunkId": "320bd723-e70f-1d54-7b79-d6dab9213d25",
+          "paperId": "2005.11401v4",
+          "section": "3 Experiments › 3.3 Jeopardy Question Generation",
+          "pageStart": 5,
+          "pageEnd": 5,
+          "score": -9.203490257263184,
+          "source": "rerank",
+          "fusedScore": 0.015873017,
+          "rerankScore": -9.203490257263184,
+          "g": 0
+        },
+        {
+          "rank": 6,
+          "chunkId": "1ed72c43-2d98-3153-dca1-879f2c45c836",
+          "paperId": "2112.04426v3",
+          "section": "F. Complementary quantitative results › F.3. Filtered results",
+          "pageStart": 39,
+          "pageEnd": 39,
+          "score": -9.34746265411377,
+          "source": "rerank",
+          "fusedScore": 0.016666668,
+          "rerankScore": -9.34746265411377,
+          "g": 0
+        },
+        {
+          "rank": 7,
+          "chunkId": "3e6e0803-9d02-200a-4945-f147c80cd6ef",
+          "paperId": "2005.11401v4",
+          "section": "4 Results › 4.5 Additional Results",
+          "pageStart": 8,
+          "pageEnd": 8,
+          "score": -9.396949768066406,
+          "source": "rerank",
+          "fusedScore": 0.015625,
+          "rerankScore": -9.396949768066406,
+          "g": 0
+        }
+      ]
+    }
+  ]
+}

@@ -32,7 +32,7 @@ describe("config", () => {
         expect(config.RERANKER_MODEL).toBe("Xenova/bge-reranker-base");
         expect(config.RERANKER_DTYPE).toBe("q8");
         expect(config.RERANK_TOP_N).toBe(config.EVAL_TOP_K);
-        expect(config.RERANK_MIN_SCORE).toBeNull(); // Wave C tunes it on dev
+        expect(config.RERANK_MIN_SCORE).toBe(-1.45); // tuned on dev in Step 2 Wave C (2026-12-16-dev-rerank-tune-7ca476f5)
         expect(config.MULTI_QUERY_N).toBe(3);
         expect(config.SPARSE_ENCODER_VERSION).toMatch(/^bm25tf_fnv1a32_v\d+$/);
         expect(config.MODELS_DIR.startsWith(config.CACHE_DIR)).toBe(true); // gitignored with .cache/
