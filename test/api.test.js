@@ -860,6 +860,7 @@ describe("logging", () => {
             expect(Number.isInteger(record.candidates)).toBe(true);
             expect(Number.isFinite(record.queue_ms)).toBe(true);
             expect(record).not.toHaveProperty("question");
+            expect(record).not.toHaveProperty("hostname");
         }
         expect(asks[0]).toMatchObject({llm_called: true, tokens: {prompt: 812, output: 31}, timings_ms: {llm_prefill: 900, llm_gen: 1500}});
         expect(asks[1]).toMatchObject({refused: true, refused_by: "rerank_min_score", llm_called: false, tokens: {prompt: 0, output: 0}});
@@ -914,7 +915,7 @@ describe("logging", () => {
         await app.inject({method: "GET", url: "/no-such-page-marker-456"});
         const rejected = log.records().filter((r) => r.msg === "request rejected");
         expect(rejected).toHaveLength(3);
-        const keys = ["code", "hostname", "level", "msg", "pid", "reqId", "route", "statusCode", "time"];
+        const keys = ["code", "level", "msg", "pid", "reqId", "route", "statusCode", "time"]; // no hostname (it can carry a name)
         for (const r of rejected) expect(Object.keys(r).sort()).toEqual(keys);
         expect(rejected.map((r) => [r.level, r.code, r.statusCode, r.route])).toEqual([
             [30, "BAD_REQUEST", 400, "/api/ask"],

@@ -1,6 +1,6 @@
 # Step 3 plan: tasks you can run in parallel
 
-**Status:** Wave 0 done (2026-12-16; Fastify 5 + `@fastify/static` 11, API contract in `types.js`, CI workflow). Wave A done (2026-12-16; API, page, 36 new tests, fresh copy passes offline). Wave B next.
+**Status:** Wave 0 done (2026-12-16; Fastify 5 + `@fastify/static` 11, API contract in `types.js`, CI workflow). Wave A done (2026-12-16; API, page, 36 new tests, fresh copy passes offline). Wave B done (2026-12-16; A3.1–A3.9 pass, owner signed off). **✅ Step 3 done.**
 
 This splits PRD Step 3 ("productize", [PRD.md](PRD.md) §9) into tasks for several Claude Code terminals, in the same way as [STEP1_PLAN.md](STEP1_PLAN.md) and [STEP2_PLAN.md](STEP2_PLAN.md):
 - Each task has a list of files it **owns**, and only that task edits them.

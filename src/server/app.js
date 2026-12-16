@@ -279,13 +279,16 @@ export function toChunkView(payload, id) {
 }
 
 /**
- * pino options: level, header redaction, and secret redaction for every string logged.
+ * pino options: level, no hostname, header redaction, and secret redaction for every string logged.
  * @param {object | boolean | undefined} override
  */
 function loggerOptions(override) {
     if (override === false) return false;
     return {
         level: LOG_LEVEL,
+        // pino adds os.hostname() to every line by default; machine names often carry a person's name, so the
+        // log keeps only the pid.
+        base: {pid: process.pid},
         redact: {
             paths: ["req.headers.authorization", "req.headers.cookie", 'req.headers["api-key"]', 'req.headers["x-api-key"]'],
             censor: "[REDACTED]",

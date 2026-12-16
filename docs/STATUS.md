@@ -345,7 +345,7 @@ Run as waves of parallel tasks: [STEP3_PLAN.md](STEP3_PLAN.md). The page answers
 |---|---|---|
 | 0 | 0.0 Foundation (Fastify, config, API contract types, CI workflow) | ✅ 2026-12-16 |
 | A | A1 API server · A2 Web page · A3 Test suite (PRD gaps, fresh clone) | ✅ 2026-12-16 |
-| B | Live checks, owner browser checklist, CI green | Not started |
+| B | Live checks, owner browser checklist, CI green | ✅ 2026-12-16 (owner signed off) |
 
 ### Wave 0 (foundation): done (2026-12-16)
 
@@ -386,6 +386,26 @@ Run as waves of parallel tasks: [STEP3_PLAN.md](STEP3_PLAN.md). The page answers
 **Wave checks (coordinator):** every changed file belongs to Wave 0 or its own Wave A task (plus the fixes above); `npm run typecheck` exit 0; `npm test` **902 passed, 7 skipped**; `RUN_INTEGRATION=1` ollama + rerank + hybrid + rewrite + api **226/226**; `npm run eval:bm25` hit@1 7/12, hit@5 11/12; `node --check` on every server and page file; `grep -rn innerHTML public/` empty (A3.9). **Fresh copy** (every tracked and new file, no `.env`, `data/pdfs|text`, `.cache`; outbound network blocked with `sandbox-exec`): `npm test` **897 passed, 12 skipped in 1.5 s** (A3.1: ≥ 40 tests, < 30 s, no network), typecheck 0, `eval:validate -- --schema-only` PASS, `eval:bm25` 7/12, 11/12. No Ollama model left loaded.
 
 **Open, optional:** the meta CSP cannot forbid framing; the server could send `frame-ancestors 'none'` (or `X-Frame-Options: DENY`). Not a real risk on a local page (a framed page can't submit without the user typing). `fakeQdrant.js` has no `retrieve`; `api.test.js` adds its own. `judge.test.js` and `rewrite.test.js` load `.env` into the test process without needing it.
+
+### Wave B (live checks, browser checklist, CI): done (2026-12-16), signed off by the owner
+
+Live server (`npm run serve`, owner-approved Qdrant searches and query embeddings; spend total now $0.00610844):
+
+| # | Check | Result |
+|---|---|---|
+| A3.1 | `npm test` offline, ≥ 40 tests, < 30 s | **Pass.** Fresh copy with the network blocked: 897 passed, 12 skipped, 1.5 s (Wave A) |
+| A3.2 | `npm run typecheck` | **Pass.** exit 0 |
+| A3.3 | `GET /healthz` | **Pass.** `{"ollama":"ok","qdrant":"ok","reranker":"ok","model":"qwen3.5:9b-q4_K_M","collection":"rag_papers__te3s_1536__section_v1__hybrid","config":"R3"}`, 200 |
+| A3.4 | HyDE question | **Pass.** 200 in 19.4 s (qwen's first load included): "HyDE generates a hypothetical document that answers the question [1][5]."; both citations 2212.10496v1 (Abstract p. 1, Introduction p. 2), `absUrl` https://arxiv.org/abs/2212.10496; timings embed 2,044 / retrieve 473 / rerank 1,790 / llm 9,830 / total 19,341 ms; usage 1,582 prompt + 31 output tokens |
+| A3.5 | Empty and 5,000-char questions | **Pass.** Both 400 `BAD_REQUEST` ("The question is empty." / "…longer than 1000 characters."); an unknown config is also 400 |
+| A3.6 | Owner's browser checklist | **Pass** (owner, all 5 steps). The server log of that session shows the HyDE question (15.2 s, answered); the sourdough refusal was then re-checked through the API: refused by `rerank_min_score` in 0.7 s without calling the LLM |
+| A3.7 | One JSON trace line per query | **Pass.** One `msg: "ask"` line per question with every stage timing, token counts, refused/refused_by, llm_called, candidates, models; no key-like strings and no question text in the log |
+| A3.8 | GitHub Actions | **Pass.** First run, on `1bb942f` (Waves 0 + A): green. The `step-3` commit is checked the same way |
+| A3.9 | `grep -rn innerHTML public/` | **Pass.** No matches |
+
+- Also checked: the chunk route returns the HyDE abstract (title, section, page, `absUrl`, 1,281 chars); `/` serves the page; `/.env` and `/../package.json` are 404.
+- **Fix during the live run:** pino added the machine's hostname (which contains the owner's name) to every log line. `app.js` now sets `base: {pid}`, so the log has no hostname; `test/api.test.js` asserts it (73/73).
+- **Step 3 complete**: commit `feat: HTTP API, chat UI with clickable citations, vitest suite and CI`, tag `step-3`.
 
 ## Not done
 

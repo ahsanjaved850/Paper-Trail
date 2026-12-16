@@ -607,6 +607,8 @@ Rules for every step:
 
 ### Step 3: productize (agent, up to 3 h)
 
+**Status: ✅ done** (2026-12-16): signed off by the owner, tag `step-3`. A3.1–A3.9 pass; details in [STATUS.md](STATUS.md).
+
 **Objective:** make the system usable and reviewable: an API, a minimal UI with clickable citations, tests, CI and per-query observability.
 
 **In scope (MUST):**

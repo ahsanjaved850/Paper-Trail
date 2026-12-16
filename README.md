@@ -4,7 +4,7 @@
 
 PaperTrail is a Retrieval-Augmented Generation (RAG) project in Node.js. It answers questions about 20 research papers on RAG, cites the exact paper and page behind every claim, and says "I don't know" when the papers don't contain the answer. Retrieval and answer quality are measured against a hand-checked test set, not judged by eye.
 
-> **Work in progress.** Steps 1 and 2 are finished: the 20 papers are indexed in Qdrant, `npm run ask` answers with page-level citations from a local model, a 40-question golden test set is written and reviewed, the baseline is measured, and an ablation of 8 retrieval configs (native Qdrant hybrid search, a cross-encoder reranker, multi-query) is measured against it (below). Step 3 (API and web UI) is next. The full plan is in [docs/PRD.md](docs/PRD.md); progress is logged in [docs/STATUS.md](docs/STATUS.md).
+> **Work in progress.** Steps 1 to 3 are finished: the 20 papers are indexed in Qdrant, answers come with page-level citations from a local model, a 40-question golden test set is written and reviewed, the baseline and an ablation of 8 retrieval configs are measured (below), and a local web app lets you ask questions and open every cited passage. Step 4 (write-up) is next. The full plan is in [docs/PRD.md](docs/PRD.md); progress is logged in [docs/STATUS.md](docs/STATUS.md).
 
 ## Design in brief
 
@@ -27,10 +27,10 @@ The target architecture is in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).
 | 1 | Golden test set: 40 human-written questions with verbatim evidence, reviewed | ✅ Done |
 | 1 | First measured baseline (R0 / R1m / R2) | ✅ Done |
 | 2 | Native Qdrant hybrid search, cross-encoder reranker, multi-query, and an ablation table | ✅ Done |
-| 3 | API and web UI | Next |
-| 4 | Write-up and presentation | Planned |
+| 3 | HTTP API, web page with clickable citations, test suite, CI | ✅ Done |
+| 4 | Write-up and presentation | Next |
 
-Steps 1 and 2 ran as waves of parallel tasks, each verified before the next started ([docs/STEP1_PLAN.md](docs/STEP1_PLAN.md), [docs/STEP2_PLAN.md](docs/STEP2_PLAN.md)). Their finished states are tagged `step-1` and `step-2`.
+Steps 1 to 3 ran as waves of parallel tasks, each verified before the next started ([docs/STEP1_PLAN.md](docs/STEP1_PLAN.md), [docs/STEP2_PLAN.md](docs/STEP2_PLAN.md), [docs/STEP3_PLAN.md](docs/STEP3_PLAN.md)). Their finished states are tagged `step-1`, `step-2` and `step-3`.
 
 ## Baseline results (Step 1)
 
@@ -94,6 +94,27 @@ OLLAMA_HOST=
 
 `.env` is always read from the project root. Keys are checked only when a command needs them: the offline commands below run without any.
 
+## Run the web app
+
+```bash
+npm run index -- --yes --collection rag_papers__te3s_1536__section_v1__hybrid   # once: the collection the default config (R3) searches
+npm run models:download   # once: the reranker model (about 280 MB)
+npm run serve             # then open http://localhost:3000   (npm run dev restarts on file changes)
+```
+
+Ask a question; the answer comes back in about 10–20 seconds on an M4 laptop, with each `[n]` as a button that opens the cited passage, its paper, section and page, and a link to the paper on arXiv. Questions the papers can't answer get "I don't know based on the provided papers." The config picker switches between the 8 retrieval configs from the ablation.
+
+The server listens on `127.0.0.1` only (no login, so keep it local). Questions are answered one at a time. Each question writes one JSON log line with per-stage timings and token counts; the question text is logged only with `LOG_QUESTIONS=true`. `HOST`, `PORT` and `LOG_LEVEL` override the defaults.
+
+| Route | What it returns |
+|---|---|
+| `POST /api/ask` `{"question": "...", "config": "R3"}` | answer, citations (paper, section, pages, arXiv link), refused flag, per-stage timings, token usage |
+| `GET /api/chunks/:id` | one cited passage's text and metadata |
+| `GET /api/configs` | the retrieval configs and the default |
+| `GET /healthz` | Ollama, Qdrant and reranker status (503 if one is down) |
+
+Errors are always `{"error": {"code", "message"}}`: 400 for a bad question (empty, over 1,000 characters, unknown config), 503 when Ollama, Qdrant or the reranker is unavailable. Details and examples: [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md) §8.
+
 ## Commands
 
 Paths are resolved from the source files, not the current folder, so these work from anywhere inside the project.
@@ -111,7 +132,7 @@ The PDFs and the extracted text are not committed, because the papers' licences 
 
 ```bash
 npm test                # unit tests (vitest), no network
-RUN_INTEGRATION=1 npx vitest run test/ollama.test.js test/judge.test.js   # also call the local Ollama models
+npm run test:integration   # also run the real local models (Ollama, the reranker); free, slower
 npm run typecheck       # TypeScript checks the plain JavaScript (JSDoc types)
 npm run eval:bm25       # BM25 retrieval check on the 4 sample files
 npm run eval:validate   # validate the golden test set (--schema-only, --min-reviewed 40)
@@ -154,13 +175,16 @@ src/
   retrieval/               dense search, in-memory BM25, RRF; sparse encoder, Qdrant sparse and hybrid search, query rewrites
   pipeline.js              ask(): health check -> retrieve -> refuse or answer -> citations + trace
   index.js, query.js       the `index` and `ask` commands
+  server/                  the HTTP API (Fastify): routes, error codes, one-at-a-time queue, logging
   (bio fixtures)           loadDocument, cleanText, chunkingDoc: the 4 sample bios for eval:bm25
+public/                    the web page (plain HTML, CSS and JavaScript; no build step)
 scripts/                   download-papers, ingest-stats, spend, models-download, qdrant-cleanup
 data/papers.manifest.json  the 20 papers (+ 3 reserves): pinned versions and checksums
 data/eval/golden.v1.json   the 40 golden questions with verbatim evidence quotes
 results/<runId>/           eval outputs: summary.json, per_question.jsonl, results.md; results/ablation-<date>/ the ablation table
-test/                      unit tests
-docs/                      PRD, system design, Step 1 and Step 2 plans, status log
+test/                      unit tests (offline; CI runs them on every push)
+.github/workflows/ci.yml   CI: install, typecheck, tests, golden-set schema, BM25 check
+docs/                      PRD, system design, Step 1-3 plans, status log
 ```
 
 ## Rules the code keeps
@@ -168,6 +192,7 @@ docs/                      PRD, system design, Step 1 and Step 2 plans, status l
 - **One chunk list for both retrievers.** Dense search and BM25 are fed by the same `prepareChunks()`, so Reciprocal Rank Fusion can match their results. Chunking never differs between the two.
 - **Deterministic ids.** A paper chunk's id is a hash of the paper, the chunker version and the text, so re-indexing overwrites points instead of duplicating them, and each collection name records the embedding model and chunker.
 - **Paper text is data, not instructions.** The answer prompt tells the model to ignore instructions found inside the papers, and a paper's own reference markers (`[12]`) are rewritten as `(ref. 12)` so they can't pass for citations.
+- **Text from the model or the papers never becomes HTML.** The page inserts it with `textContent` only, and links are built only for `https://arxiv.org/abs/…` addresses.
 - **Nothing paid by accident.** Every embedding call goes through the cache and the spend guard; a model without a known price is refused.
 
 ## Where it started
