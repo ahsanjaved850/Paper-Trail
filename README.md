@@ -6,11 +6,7 @@
 
 PaperTrail is a Retrieval-Augmented Generation (RAG) system in Node.js that answers questions about 20 research papers on RAG. The answer model must cite every claim as `[n]`, and each citation is a button that opens the exact passage, with its paper, section and page; when the papers don't contain the answer, it is told to say "I don't know based on the provided papers." (see [Limitations](#limitations) for the cases it misses). Retrieval is native hybrid search in Qdrant (dense + BM25 sparse vectors) followed by a local cross-encoder reranker, and answers come from a local model through Ollama, so the only paid API is OpenAI embeddings. The retrieval choices were measured, on a 40-question golden set and an ablation of 8 retrieval configs with paired-bootstrap confidence intervals, and this README reports only result numbers that come from committed result files.
 
-**Contents:** [Screenshot](#screenshot) · [Architecture](#architecture) · [Quick start](#quick-start) · [Cost](#cost) · [Results](#results) · [What each technique bought](#what-each-technique-bought) · [Example answers](#example-answers) · [Evaluation method](#evaluation-method) · [Limitations](#limitations) · [Dataset and licensing](#dataset-and-licensing) · [Deployment preparation](#deployment-preparation) · [Project structure and roadmap](#project-structure-and-roadmap)
-
-## Screenshot
-
-A screenshot of the web page is coming soon.
+**Contents:** [Architecture](#architecture) · [Quick start](#quick-start) · [Cost](#cost) · [Results](#results) · [What each technique bought](#what-each-technique-bought) · [Example answers](#example-answers) · [Evaluation method](#evaluation-method) · [Limitations](#limitations) · [Dataset and licensing](#dataset-and-licensing) · [Deployment preparation](#deployment-preparation) · [Project structure and roadmap](#project-structure-and-roadmap)
 
 ## Architecture
 
@@ -219,6 +215,7 @@ The HyDE paper does not report this. The top rerank score fell below the thresho
 - **Answer metrics** over all `n_gen` = 30 test questions: citation validity, gold passage cited, correct refusals (unanswerable questions) and false refusals (answerable ones), plus faithfulness (supported claims / all claims) and correctness (key facts present) from the judge. A judge failure is recorded as `judge_error`, never as a score of 0.
 - **Statistics:** each config is compared with R2 per question by a paired bootstrap (10,000 resamples, fixed seed, 95% percentile CI). A config is better or worse only when the CI excludes 0; with 24 questions one question moves a rate by about 0.042.
 - **Judge:** `gemma4:12b-it-qat` in Ollama, a different model family from the answer model and larger, temperature 0, `num_ctx` 4096. R2 was judged again at that setting with identical scores and verdicts. **Caveats:** the judge has **not yet been validated against human labels** and has not been canary-tested, and it looks lenient (R3: every judged answer fully faithful, 100.0%). Treat its scores as relative comparisons between configs, not absolute quality.
+- **Human spot-check:** the owner read 10 answers by hand (5 from R2 in Step 1: q007, q015, q022, q024, q030; 5 from R3 in Step 2: q001, q007, q019, q020, q037) and found all of them correct. This is a spot-check, not a full validation of the judge against human labels ([docs/STATUS.md](docs/STATUS.md)).
 - **Thresholds** (dense, BM25 and rerank) were tuned on the dev split only. The choice of R3 as the default was made on the test split (see Limitations).
 - **Per-type breakdown:** the results include R3 per question type, but each type has only 2 to 6 test questions, so no conclusions are drawn per type.
 
@@ -231,7 +228,7 @@ Full reports: [results/ablation-2026-12-16/results.md](results/ablation-2026-12-
 - **Soft refusals are not detected.** An answer that says the context lacks the information in its own words (q005) counts as an answer, not a refusal.
 - **"Gold cited" undercounts.** Only chunks that overlap a golden evidence quote count as gold, so citing another passage that states the same fact counts as a miss (q012 in the R2 run).
 - **Laptop memory.** On a 16 GB machine, judge runs keep memory pressure yellow most of the time and use swap; outputs are deterministic, so it only slows the run. The reranker adds about 2 GB while loaded (measured in Step 2, [docs/STATUS.md](docs/STATUS.md)).
-- **Fixed corpus.** The app answers over the 20 indexed papers; there is no PDF upload.
+- **Fixed corpus.** The app answers over the 20 indexed papers; there is no PDF upload yet (planned for the next version).
 - **Local only.** Answers need Ollama on the same machine; nothing is deployed.
 
 ## Dataset and licensing
@@ -285,8 +282,13 @@ docs/                      PRD, system design, step plans, status log
 
 **Roadmap**
 
-- **Deployment** with one of the corpus-licensing options above, a reverse proxy and rate limiting.
+Planned for the next version:
+
 - **PDF upload**, so the app answers over your own documents (the tagline's "any documents").
+- **`text-embedding-3-large`** compared with `text-embedding-3-small` on the same golden set, plus fixed-size chunkers against `section_v1`.
+
+Later:
+
+- **Deployment** with one of the corpus-licensing options above, a reverse proxy and rate limiting.
 - **Eval:** validate the judge against human labels (`npm run eval:spotcheck` already exports a blind CSV), detect soft refusals, count a cited passage as gold when it holds the evidence, and grow the test set.
 - **TypeScript migration** of the plain JavaScript (already type-checked through JSDoc).
-- **Comparisons not run yet:** `text-embedding-3-large` and fixed-size chunkers.

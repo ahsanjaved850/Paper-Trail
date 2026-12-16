@@ -453,7 +453,7 @@ Live server (`npm run serve`, owner-approved Qdrant searches and query embedding
 
 ## Not done
 
-- **Screenshot** of the web page (`docs/screenshot.png`): owner task, later (decision 2).
+- **Screenshot:** dropped by the owner after Step 4; the README has no Screenshot section.
 - **Human labels for the judge (PRD J7):** skipped by the owner (decision 3). The judge is not yet validated against human labels; the blind spot-check export (`eval:spotcheck --blind`) exists, but no CSV has been exported or labelled.
 - **Judge canary set (PRD J6, A1.11, STRETCH):** not built.
 - **Other Step 1 STRETCH items not built:** fuzzy quote matching, full-support@k and chunk recall@k, resumable indexing (PRD §10.2).
