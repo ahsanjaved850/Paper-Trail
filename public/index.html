@@ -14,50 +14,78 @@
 <div class="layout" id="layout">
     <main class="column" id="main">
         <header class="masthead">
-            <h1>PaperTrail</h1>
-            <p class="tagline">Ask anything about 20 papers on retrieval-augmented generation. Every answer is cited to the page.</p>
+            <h1><span class="mark" aria-hidden="true">¶</span>PaperTrail</h1>
+            <p class="tagline">Ask anything about 20 research papers on retrieval-augmented generation. Every answer is cited to the page.</p>
+            <ul class="facts" aria-label="How it works">
+                <li>Hybrid search + reranker</li>
+                <li>Answers from a local model</li>
+                <li>Says so when the papers don't</li>
+            </ul>
         </header>
 
         <form id="ask-form" class="ask" novalidate>
             <label for="question" class="label">Your question</label>
-            <textarea id="question" name="question" rows="3" maxlength="1000" required
-                      placeholder="What does HyDE generate before retrieval?"
-                      aria-describedby="question-help question-counter"></textarea>
-            <div class="ask-row">
-                <p id="question-help" class="hint">Enter to ask, Shift+Enter for a new line.</p>
-                <p id="question-counter" class="counter">0 / 1000</p>
-            </div>
-
-            <div class="ask-row ask-actions">
-                <div class="config" id="config-row" hidden>
-                    <label for="config" class="label-inline">Retrieval</label>
-                    <select id="config" name="config"></select>
+            <div class="ask-box">
+                <textarea id="question" name="question" rows="3" maxlength="1000" required
+                          placeholder="What does HyDE generate before retrieval?"
+                          aria-describedby="question-help question-counter"></textarea>
+                <div class="ask-bar">
+                    <p id="question-counter" class="counter">0 / 1000</p>
+                    <button type="submit" id="ask-button" class="primary">Ask</button>
                 </div>
-                <button type="submit" id="ask-button" class="primary">Ask</button>
+            </div>
+            <div class="ask-row">
+                <p id="question-help" class="hint">Enter to ask, Shift+Enter for a new line, <kbd>/</kbd> to come back here.</p>
+                <details class="settings" id="config-row" hidden>
+                    <summary>Retrieval config: <span id="config-current" class="config-current"></span></summary>
+                    <div class="settings-body">
+                        <label for="config" class="label-inline">Retrieval pipeline</label>
+                        <select id="config" name="config"></select>
+                        <p class="hint">R3 is the default. The others are the configs from the evaluation, kept for comparison.</p>
+                    </div>
+                </details>
             </div>
         </form>
 
-        <p class="status"><span id="status" role="status" aria-live="polite"></span> <span id="elapsed" class="elapsed" aria-hidden="true"></span></p>
+        <div class="progress-row">
+            <p class="status"><span id="status" role="status" aria-live="polite"></span> <span id="elapsed" class="elapsed" aria-hidden="true"></span></p>
+            <div id="progress" class="progress" aria-hidden="true" hidden><span></span></div>
+        </div>
         <p id="error" class="error" role="alert" hidden></p>
 
         <section id="result" class="result" aria-labelledby="answer-heading" hidden>
+            <p id="asked" class="asked"></p>
             <h2 id="answer-heading" class="section-title">Answer</h2>
             <div id="answer" class="answer"></div>
             <div id="sources" class="sources"></div>
-            <p id="timings" class="timings"></p>
+            <div id="timings" class="timings"></div>
         </section>
+
+        <section id="examples" class="examples" aria-labelledby="examples-title">
+            <h2 id="examples-title" class="section-title">Try one of these</h2>
+            <ul class="example-list">
+                <li><button type="button" class="example" data-question="What does HyDE generate before retrieval, and why does it help?">What does HyDE generate before retrieval, and why does it help?</button></li>
+                <li><button type="button" class="example" data-question="How does Self-RAG decide when to retrieve?">How does Self-RAG decide when to retrieve?</button></li>
+                <li><button type="button" class="example" data-question="In CRAG, when is a retrieval judged Incorrect, and where does the system get replacement knowledge in that case?">In CRAG, when is a retrieval judged Incorrect, and what happens then?</button></li>
+                <li><button type="button" class="example example-off" data-question="How do I bake sourdough bread?">How do I bake sourdough bread? <span class="example-tag">off-topic: watch it refuse</span></button></li>
+            </ul>
+        </section>
+
+        <footer class="foot">
+            <p>Embeddings from OpenAI, search in Qdrant (dense + BM25, fused with RRF), then a cross-encoder reranker and the answer model, both running locally.</p>
+        </footer>
     </main>
 
     <aside id="passage-panel" class="panel" aria-labelledby="passage-title" hidden>
         <div class="panel-head">
             <p class="panel-kicker" id="passage-kicker">Source</p>
-            <button type="button" id="panel-close" class="close" aria-label="Close source panel">Close</button>
+            <button type="button" id="panel-close" class="close" aria-label="Close source panel">Close <kbd>Esc</kbd></button>
         </div>
         <h2 id="passage-title" class="panel-title" tabindex="-1"></h2>
         <p id="passage-meta" class="panel-meta"></p>
         <p id="passage-status" class="status panel-status" role="status" aria-live="polite"></p>
         <blockquote id="passage-text" class="passage"></blockquote>
-        <p class="panel-link"><a id="passage-link" target="_blank" rel="noopener noreferrer" hidden>Open on arXiv</a></p>
+        <p class="panel-link"><a id="passage-link" target="_blank" rel="noopener noreferrer" hidden>Open the paper on arXiv ↗</a></p>
     </aside>
 </div>
 </body>

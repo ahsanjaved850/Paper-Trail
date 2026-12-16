@@ -96,11 +96,40 @@ export function formatTimings(timings) {
     const parts = [];
     const total = formatMs(timings.total_ms);
     if (total) parts.push(`Total ${total}`);
+    for (const stage of timingStages(timings)) parts.push(`${stage.label} ${stage.text}`);
+    return parts.join(" · ");
+}
+
+/**
+ * The stages that ran, in pipeline order, for the time breakdown bar: [{key, label, ms, text}].
+ * Stages that took 0 ms or are missing are left out, as in formatTimings().
+ *
+ * @param {AskResponse["timings"] | null | undefined} timings
+ * @returns {{ key: string, label: string, ms: number, text: string }[]}
+ */
+export function timingStages(timings) {
+    if (!timings || typeof timings !== "object") return [];
+    const out = [];
     for (const [key, label] of TIMING_STAGES) {
         const ms = timings[key];
-        if (Number.isFinite(ms) && ms > 0) parts.push(`${label} ${formatMs(ms)}`);
+        if (Number.isFinite(ms) && ms > 0) out.push({key, label, ms, text: formatMs(ms)});
     }
-    return parts.join(" · ");
+    return out;
+}
+
+/**
+ * Token counts in one line: "1,800 prompt tokens · 64 output tokens". "" when nothing was sent to the
+ * answer model (a refusal before the LLM) or the usage is missing.
+ * @param {AskResponse["usage"] | null | undefined} usage
+ * @returns {string}
+ */
+export function formatUsage(usage) {
+    if (!usage || typeof usage !== "object") return "";
+    const count = (n) => (Number.isInteger(n) && n > 0 ? n.toLocaleString("en-US") : "");
+    const prompt = count(usage.prompt_tokens);
+    const output = count(usage.output_tokens);
+    if (!prompt && !output) return "";
+    return [prompt && `${prompt} prompt tokens`, output && `${output} output tokens`].filter(Boolean).join(" · ");
 }
 
 /**
@@ -123,6 +152,19 @@ export function formatPages(pageStart, pageEnd) {
 export function sourceLabel(source) {
     if (!source) return "";
     return [source.title, source.section, formatPages(source.pageStart, source.pageEnd)]
+        .filter((s) => typeof s === "string" && s.trim() !== "")
+        .map((s) => s.trim())
+        .join(" · ");
+}
+
+/**
+ * The second line of a source card: "Section · p. 3" (missing parts are skipped).
+ * @param {{ section?: string, pageStart?: number, pageEnd?: number }} source
+ * @returns {string}
+ */
+export function sourceDetail(source) {
+    if (!source) return "";
+    return [source.section, formatPages(source.pageStart, source.pageEnd)]
         .filter((s) => typeof s === "string" && s.trim() !== "")
         .map((s) => s.trim())
         .join(" · ");

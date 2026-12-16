@@ -11,6 +11,7 @@ import {
     formatMs,
     formatPages,
     formatTimings,
+    formatUsage,
     isAskResponse,
     isChunkView,
     passageErrorMessage,
@@ -18,13 +19,16 @@ import {
     questionProblem,
     refusalNote,
     safeArxivUrl,
+    sourceDetail,
     sourceLabel,
+    timingStages,
     validCitations,
 } from "../public/render.js";
 import {
     buildAnswer,
     buildCiteButton,
     buildSources,
+    buildTimings,
     fillPanelFromChunk,
     fillPanelFromCitation,
     requestJson,
@@ -132,6 +136,8 @@ class FakeElement {
         this.type = "";
         this.target = "";
         this.rel = "";
+        /** @type {Record<string, string>} */
+        this.style = {};
     }
     get textContent() {
         return this.children.map((c) => c.textContent).join("");
@@ -313,6 +319,32 @@ describe("formatMs and formatTimings", () => {
         expect(formatTimings(null)).toBe("");
         expect(formatTimings(undefined)).toBe("");
         expect(formatTimings(/** @type {any} */ ({total_ms: 500, llm_ms: "fast"}))).toBe("Total 500 ms");
+    });
+});
+
+describe("timingStages and formatUsage", () => {
+    it("lists the stages that ran, in pipeline order, with formatted times", () => {
+        expect(timingStages(askResponse().timings)).toEqual([
+            {key: "embed_ms", label: "embed", ms: 120, text: "120 ms"},
+            {key: "retrieve_ms", label: "retrieve", ms: 2200, text: "2.2 s"},
+            {key: "rerank_ms", label: "rerank", ms: 1575, text: "1.6 s"},
+            {key: "llm_ms", label: "LLM", ms: 9040, text: "9.0 s"},
+        ]);
+        expect(timingStages(refusalResponse().timings).map((s) => s.key)).toEqual(["embed_ms", "retrieve_ms"]);
+        expect(timingStages(null)).toEqual([]);
+    });
+
+    it("formats token counts and says nothing when the answer model was not called", () => {
+        expect(formatUsage({prompt_tokens: 1800, output_tokens: 64})).toBe("1,800 prompt tokens · 64 output tokens");
+        expect(formatUsage({prompt_tokens: 0, output_tokens: 0})).toBe("");
+        expect(formatUsage(/** @type {any} */ ({prompt_tokens: "9", output_tokens: -1}))).toBe("");
+        expect(formatUsage(null)).toBe("");
+    });
+
+    it("sourceDetail gives section and pages, skipping missing parts", () => {
+        expect(sourceDetail(citation(1))).toBe("3 Methodology › 3.2 HyDE · pp. 3–4");
+        expect(sourceDetail(/** @type {any} */ ({pageStart: 2}))).toBe("p. 2");
+        expect(sourceDetail(null)).toBe("");
     });
 });
 
@@ -522,7 +554,12 @@ describe("app.js builders", () => {
         const root = /** @type {any} */ (buildSources(fakeDoc, r.citations, (c) => clicks.push(c.n)));
         const buttons = root.all().filter((e) => e.tagName === "BUTTON");
         expect(buttons).toHaveLength(3);
-        expect(buttons[2].textContent).toBe(`[3]${sourceLabel(citation(3))}`);
+        // Two lines per card: the paper title, then section and pages; the full label stays in aria-label.
+        const spans = buttons[2].all().filter((e) => e.tagName === "SPAN");
+        expect(spans.find((e) => e.className === "source-n").textContent).toBe("[3]");
+        expect(spans.find((e) => e.className === "source-title").textContent).toBe(citation(3).title);
+        expect(spans.find((e) => e.className === "source-detail").textContent).toBe(sourceDetail(citation(3)));
+        expect(buttons[2].getAttribute("aria-label")).toBe(`Source 3: ${sourceLabel(citation(3))}`);
         buttons[2].click();
         expect(clicks).toEqual([3]);
         expect(buildSources(fakeDoc, [], () => {})).toBeNull();
@@ -535,6 +572,29 @@ describe("app.js builders", () => {
         const sources = /** @type {any} */ (buildSources(fakeDoc, broken.citations, () => {}));
         expect(sources.all().filter((e) => e.tagName === "BUTTON")).toHaveLength(1);
         expect(buildSources(fakeDoc, /** @type {any} */ ([null]), () => {})).toBeNull();
+    });
+
+    it("buildTimings draws one bar segment per stage that ran, sized by its time, with a text label", () => {
+        const root = /** @type {any} */ (buildTimings(fakeDoc, askResponse()));
+        const head = root.all().find((e) => e.className === "timing-head");
+        expect(head.textContent).toBe("R3 · 13.2 s total · 1,800 prompt tokens · 64 output tokens");
+        const segs = root.all().filter((e) => e.className.startsWith("seg "));
+        expect(segs.map((e) => [e.className, e.style.flexGrow])).toEqual([
+            ["seg seg-embed_ms", "120"],
+            ["seg seg-retrieve_ms", "2200"],
+            ["seg seg-rerank_ms", "1575"],
+            ["seg seg-llm_ms", "9040"],
+        ]);
+        const bar = root.all().find((e) => e.className === "timing-bar");
+        expect(bar.getAttribute("role")).toBe("img");
+        expect(bar.getAttribute("aria-label")).toBe("Time per stage: embed 120 ms, retrieve 2.2 s, rerank 1.6 s, LLM 9.0 s");
+
+        // A refusal before the LLM: no LLM segment, no token counts.
+        const refused = /** @type {any} */ (buildTimings(fakeDoc, refusalResponse()));
+        expect(refused.all().find((e) => e.className === "timing-head").textContent).toBe("R3 · 1.1 s total");
+        expect(refused.all().filter((e) => e.className.startsWith("seg ")).map((e) => e.className)).toEqual(["seg seg-embed_ms", "seg seg-retrieve_ms"]);
+
+        expect(buildTimings(fakeDoc, askResponse({timings: /** @type {any} */ (null)}))).toBeNull();
     });
 
     it("buildCiteButton labels a button [n] by default", () => {

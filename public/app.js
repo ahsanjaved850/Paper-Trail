@@ -16,7 +16,7 @@ import {
     counterLabel,
     errorMessage,
     formatMs,
-    formatTimings,
+    formatUsage,
     isAskResponse,
     isChunkView,
     passageErrorMessage,
@@ -24,7 +24,9 @@ import {
     questionProblem,
     refusalNote,
     safeArxivUrl,
+    sourceDetail,
     sourceLabel,
+    timingStages,
     validCitations,
 } from "./render.js";
 
@@ -153,12 +155,64 @@ export function buildSources(doc, citations, onCite) {
         num.textContent = `[${c.n}]`;
         const label = doc.createElement("span");
         label.className = "source-label";
-        label.textContent = sourceLabel(c) || c.paperId || "Source";
+        const title = doc.createElement("span");
+        title.className = "source-title";
+        title.textContent = c.title || c.paperId || "Source";
+        label.append(title);
+        const detail = sourceDetail(c);
+        if (detail) {
+            const line = doc.createElement("span");
+            line.className = "source-detail";
+            line.textContent = detail;
+            label.append(line);
+        }
         button.append(num, label);
         item.append(button);
         list.append(item);
     }
     wrap.append(heading, list);
+    return wrap;
+}
+
+/**
+ * The line under the answer: config and total time, a bar with one segment per pipeline stage (width in
+ * proportion to its time), a legend, and the token counts. Null when the response has no timings.
+ * @param {Document} doc
+ * @param {AskResponse} response
+ * @returns {HTMLElement | null}
+ */
+export function buildTimings(doc, response) {
+    const stages = timingStages(response.timings);
+    const total = formatMs(response.timings?.total_ms);
+    if (!total && stages.length === 0) return null;
+    const wrap = doc.createElement("div");
+
+    const head = doc.createElement("p");
+    head.className = "timing-head";
+    head.textContent = [response.config, total && `${total} total`, formatUsage(response.usage)].filter(Boolean).join(" · ");
+    wrap.append(head);
+
+    if (stages.length > 0) {
+        const bar = doc.createElement("div");
+        bar.className = "timing-bar";
+        bar.setAttribute("role", "img");
+        bar.setAttribute("aria-label", `Time per stage: ${stages.map((st) => `${st.label} ${st.text}`).join(", ")}`);
+        const legend = doc.createElement("ul");
+        legend.className = "timing-legend";
+        legend.setAttribute("aria-hidden", "true");
+        for (const st of stages) {
+            const seg = doc.createElement("span");
+            seg.className = `seg seg-${st.key}`;
+            seg.style.flexGrow = String(st.ms); // a number from the response, set through the CSSOM (CSP-safe)
+            bar.append(seg);
+            const item = doc.createElement("li");
+            const swatch = doc.createElement("span");
+            swatch.className = `swatch seg-${st.key}`;
+            item.append(swatch, doc.createTextNode(`${st.label} ${st.text}`));
+            legend.append(item);
+        }
+        wrap.append(bar, legend);
+    }
     return wrap;
 }
 
@@ -233,7 +287,13 @@ function init(doc, win) {
     const result = /** @type {HTMLElement} */ (byId("result"));
     const answerBox = /** @type {HTMLElement} */ (byId("answer"));
     const sourcesBox = /** @type {HTMLElement} */ (byId("sources"));
-    const timingsLine = /** @type {HTMLElement} */ (byId("timings"));
+    const timingsBox = /** @type {HTMLElement} */ (byId("timings"));
+    const asked = /** @type {HTMLElement} */ (byId("asked"));
+    const answerHeading = /** @type {HTMLElement} */ (byId("answer-heading"));
+    const progress = /** @type {HTMLElement} */ (byId("progress"));
+    const configCurrent = /** @type {HTMLElement} */ (byId("config-current"));
+    const examplesBox = /** @type {HTMLElement} */ (byId("examples"));
+    const exampleButtons = /** @type {HTMLButtonElement[]} */ ([...examplesBox.querySelectorAll("button.example")]);
     const panel = /** @type {HTMLElement} */ (byId("passage-panel"));
     const closeButton = /** @type {HTMLButtonElement} */ (byId("panel-close"));
     /** @type {PanelEls} */
@@ -267,6 +327,26 @@ function init(doc, win) {
         counter.classList.toggle("near", length >= maxChars * 0.9);
     };
     question.addEventListener("input", updateCounter);
+
+    // "/" anywhere outside a text field jumps to the question box.
+    doc.addEventListener("keydown", (e) => {
+        if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || isComposing(e)) return;
+        const target = /** @type {HTMLElement | null} */ (e.target);
+        const tag = target?.tagName ?? "";
+        if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT" || target?.isContentEditable) return;
+        e.preventDefault();
+        question.focus();
+    });
+
+    // Example questions: fill the box and ask.
+    for (const button of exampleButtons) {
+        button.addEventListener("click", () => {
+            if (state.busy) return;
+            question.value = button.dataset.question ?? "";
+            updateCounter();
+            form.requestSubmit();
+        });
+    }
     question.addEventListener("keydown", (e) => {
         if (e.key === "Enter" && !e.shiftKey && !isComposing(e)) {
             e.preventDefault();
@@ -308,13 +388,20 @@ function init(doc, win) {
         }
         state.configsLoaded = configSelect.options.length > 0;
         configRow.hidden = !state.configsLoaded;
+        configCurrent.textContent = configSelect.value;
     })();
+
+    configSelect.addEventListener("change", () => {
+        configCurrent.textContent = configSelect.value;
+    });
 
     // ---- asking ------------------------------------------------------------------------------------
     const setBusy = (busy) => {
         state.busy = busy;
         askButton.disabled = busy;
         askButton.textContent = busy ? "Answering…" : "Ask";
+        progress.hidden = !busy;
+        for (const button of exampleButtons) button.disabled = busy;
     };
 
     async function ask() {
@@ -330,12 +417,13 @@ function init(doc, win) {
         result.hidden = true;
         answerBox.replaceChildren();
         sourcesBox.replaceChildren();
-        timingsLine.textContent = "";
+        timingsBox.replaceChildren();
+        asked.textContent = "";
         setBusy(true);
 
         // Announced once (live region); the seconds count sits outside it, so screen readers are not
         // told about every tick.
-        status.textContent = "Searching the papers and writing an answer…";
+        status.textContent = "Searching the papers and writing an answer. This usually takes 10 to 20 seconds…";
         const started = win.performance.now();
         const tick = () => {
             elapsed.textContent = `${Math.floor((win.performance.now() - started) / 1000)} s`;
@@ -345,6 +433,7 @@ function init(doc, win) {
 
         /** @type {{ question: string, config?: string }} */
         const body = {question: question.value.trim()};
+        const askedText = body.question;
         if (state.configsLoaded && configSelect.value) body.config = configSelect.value;
 
         try {
@@ -354,7 +443,7 @@ function init(doc, win) {
                 body: JSON.stringify(body),
             });
             if (res.ok && isAskResponse(res.body)) {
-                showAnswer(res.body);
+                showAnswer(res.body, askedText);
                 const total = formatMs(res.body.timings?.total_ms);
                 status.textContent = total ? `Answer ready in ${total}.` : "Answer ready.";
             } else {
@@ -373,13 +462,19 @@ function init(doc, win) {
         }
     }
 
-    /** @param {AskResponse} response */
-    function showAnswer(response) {
+    /**
+     * @param {AskResponse} response
+     * @param {string} questionText
+     */
+    function showAnswer(response, questionText) {
+        asked.textContent = questionText;
+        answerHeading.textContent = response.refused ? "No answer in the papers" : "Answer";
+        result.classList.toggle("is-refusal", response.refused);
         answerBox.replaceChildren(buildAnswer(doc, response, openPassage));
         const sources = response.refused ? null : buildSources(doc, response.citations, openPassage);
         if (sources) sourcesBox.replaceChildren(sources);
-        const timings = formatTimings(response.timings);
-        timingsLine.textContent = [response.config, timings].filter(Boolean).join(" · ");
+        const timings = buildTimings(doc, response);
+        if (timings) timingsBox.replaceChildren(timings);
         result.hidden = false;
     }
 
