@@ -47,6 +47,31 @@ describe("parseCitations", () => {
     it("ignores bracketed text that is not a number", () => {
         expect(parseCitations("The [Retrieve] token [1].", 2).answer).toBe("The [Retrieve] token [1].");
     });
+
+    it("expands a dash range of up to 20 numbers, but not a longer or reversed one, whose ends are checked one by one", () => {
+        // 20 - 1 = 19 < MAX_RANGE (20): expanded
+        expect(parseCitations("A [1-20].", 25).numbers).toEqual(Array.from({length: 20}, (_, i) => i + 1));
+        // 21 - 1 = 20, not < 20: kept as its two ends
+        expect(parseCitations("A [1-21].", 25)).toEqual({answer: "A [1][21].", numbers: [1, 21], invalid: []});
+        // with a 5-passage context the far end is out of range: stripped and counted
+        expect(parseCitations("A [1-25].", 5)).toEqual({answer: "A [1].", numbers: [1], invalid: [25]});
+        // a reversed range is not expanded either
+        expect(parseCitations("A [4-2].", 5)).toEqual({answer: "A [4][2].", numbers: [4, 2], invalid: []});
+        // a short range that runs past the context keeps its valid part
+        expect(parseCitations("A [2-9].", 5)).toEqual({answer: "A [2][3][4][5].", numbers: [2, 3, 4, 5], invalid: [6, 7, 8, 9]});
+    });
+
+    it("drops repeats inside one marker, tolerates spaces in it, and tidies the gap a stripped marker leaves", () => {
+        expect(parseCitations("A [1, 1, 2].", 5)).toEqual({answer: "A [1][2].", numbers: [1, 2], invalid: []});
+        expect(parseCitations("A [ 1 , 3 ].", 5).answer).toBe("A [1][3].");
+        expect(parseCitations("A [7] B.", 5)).toEqual({answer: "A B.", numbers: [], invalid: [7]});
+    });
+
+    it("ignores repeated listed numbers, rejects non-integers and accepts a null list", () => {
+        expect(parseCitations("A [2].", 5, [2, 4, 4, 1.5])).toEqual({answer: "A [2].", numbers: [2, 4], invalid: [1.5]});
+        expect(parseCitations("A [2].", 5, /** @type {any} */ (null))).toEqual({answer: "A [2].", numbers: [2], invalid: []});
+        expect(parseCitations(/** @type {any} */ (null), 3)).toEqual({answer: "", numbers: [], invalid: []});
+    });
 });
 
 describe("isRefusal", () => {
@@ -61,6 +86,14 @@ describe("isRefusal", () => {
         expect(isRefusal("I don't know.")).toBe(false);
         expect(isRefusal("")).toBe(false);
     });
+
+    it("ignores case, other apostrophes and inner line breaks; null and undefined are not refusals", () => {
+        expect(isRefusal(REFUSAL_SENTENCE.toUpperCase())).toBe(true);
+        expect(isRefusal("I donʼt know based on the provided papers")).toBe(true);
+        expect(isRefusal("I don`t know based\n on the   provided papers.")).toBe(true);
+        expect(isRefusal(/** @type {any} */ (null))).toBe(false);
+        expect(isRefusal(/** @type {any} */ (undefined))).toBe(false);
+    });
 });
 
 describe("arxivAbsUrl", () => {
@@ -73,6 +106,13 @@ describe("arxivAbsUrl", () => {
         for (const bad of ["2310.11511", "javascript:alert(1)", "2310.11511v1/../x", "", undefined]) {
             expect(arxivAbsUrl(/** @type {any} */ (bad))).toBe("");
         }
+    });
+
+    it("accepts 4-digit new-style ids and old-style ids with a subject class; rejects malformed ones", () => {
+        expect(arxivAbsUrl("0704.0001v1")).toBe("https://arxiv.org/abs/0704.0001");
+        expect(arxivAbsUrl("math.GT/0309136v1")).toBe("https://arxiv.org/abs/math.GT/0309136");
+        expect(arxivAbsUrl("2310.115111v1")).toBe(""); // 6 digits after the dot
+        expect(arxivAbsUrl("HEP-TH/9901001v2")).toBe(""); // archive must be lower case
     });
 });
 
@@ -96,5 +136,24 @@ describe("resolveAnswer", () => {
 
     it("survives a missing or malformed answer object", () => {
         expect(resolveAnswer(/** @type {any} */ ({}), chunks(1))).toEqual({answer: "", citations: [], refused: false, invalidCitations: 0});
+    });
+
+    const ctx = [
+        {chunkId: "c1", score: 0.5, source: /** @type {const} */ ("rrf"), payload: {paperId: "2310.11511v1", title: "T", pageStart: 1, pageEnd: 1}},
+        {chunkId: "c2", score: 0.4, source: /** @type {const} */ ("rrf"), payload: {paperId: "not-an-id", title: "U", section: "S", pageStart: 2, pageEnd: 3}},
+    ];
+
+    it("still counts out-of-range numbers on a refusal (for citation validity)", () => {
+        const result = resolveAnswer({answer: "I don't know based on the provided papers. [7]", citations: [7, 9]}, /** @type {any} */ (ctx));
+        expect(result).toEqual({answer: REFUSAL_SENTENCE, citations: [], refused: true, invalidCitations: 2});
+    });
+
+    it("keeps a listed-only citation, defaults a missing section to \"\" and gives no link for an invalid paperId", () => {
+        const result = resolveAnswer({answer: "X [1].", citations: [2]}, /** @type {any} */ (ctx));
+        expect(result.answer).toBe("X [1].");
+        expect(result.citations).toEqual([
+            {n: 1, chunkId: "c1", paperId: "2310.11511v1", title: "T", section: "", pageStart: 1, pageEnd: 1, score: 0.5, absUrl: "https://arxiv.org/abs/2310.11511"},
+            {n: 2, chunkId: "c2", paperId: "not-an-id", title: "U", section: "S", pageStart: 2, pageEnd: 3, score: 0.4, absUrl: ""},
+        ]);
     });
 });

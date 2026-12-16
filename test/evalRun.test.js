@@ -2,6 +2,7 @@
 // report helpers B2 added (src/eval/report.js). Offline: fake phase files, a fake corpus, fake LLMs, a fake
 // ask() and a fake Ollama API; no Qdrant, OpenAI, reranker or Ollama call.
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -796,11 +797,13 @@ describe("buildAblation + renderAblation (dry ablation over fake phase files)", 
     });
 
     it("main --dry-run never retrieves and writes the table from the phase files", async () => {
-        // The real golden gate reads data/; the dry run makes no network call and loads no corpus.
+        // The real golden gate also reads data/text/ (not in a fresh clone or CI), so this test passes a
+        // stand-in built from the committed golden file. The dry run makes no network call and loads no corpus.
         const {GOLDEN_PATH} = await import("../src/config.js");
-        if (!fs.existsSync(GOLDEN_PATH)) return;
+        const raw = fs.readFileSync(GOLDEN_PATH);
+        const gate = () => ({items: JSON.parse(raw.toString("utf8")), sha256: crypto.createHash("sha256").update(raw).digest("hex"), path: "data/eval/golden.v1.json", validation: /** @type {any} */ ({ok: true, errors: []})});
         const logs = [];
-        await ablation.main(["--split", "test", "--configs", "R2", "--dry-run", "--run-id", "empty-run"], {resultsDir: tmp, log: (m) => logs.push(m)});
+        await ablation.main(["--split", "test", "--configs", "R2", "--dry-run", "--run-id", "empty-run"], {resultsDir: tmp, log: (m) => logs.push(m), gate});
         expect(logs.join("\n")).toMatch(/R2\s+would run\s+no retrieve phase file yet/);
         const dry = fs.readdirSync(tmp).filter((d) => d.startsWith("ablation-"));
         expect(dry).toHaveLength(1);

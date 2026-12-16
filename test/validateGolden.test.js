@@ -102,6 +102,43 @@ describe("golden schema", () => {
         expect(parseGolden([]).ok).toBe(false);
         expect(parseGolden({questions: []}).ok).toBe(false);
     });
+
+    it("enforces the answerable-record rules (evidence, key facts, no absent_terms)", () => {
+        expect(errorsAfter((g) => { g[0].evidence = []; })).toEqual([
+            "q001.evidence: an answerable question needs at least one evidence quote",
+        ]);
+        expect(errorsAfter((g) => { g[0].key_facts = []; })).toEqual([
+            "q001.key_facts: an answerable question needs at least one key fact",
+        ]);
+        expect(errorsAfter((g) => { g[0].absent_terms = ["Paris"]; })).toEqual([
+            "q001.absent_terms: absent_terms is only for unanswerable questions",
+        ]);
+        expect(errorsAfter((g) => { g[0].answerable = false; })).toEqual([
+            'q001.answerable: answerable must be false exactly when type is "unanswerable"',
+            "q001.evidence: an unanswerable question must have no evidence",
+            "q001.absent_terms: an unanswerable question needs absent_terms",
+        ]);
+    });
+
+    it("quote length: 10 and 40 words pass, 9 and 41 fail", () => {
+        const words = (/** @type {number} */ n) => Array.from({length: n}, (_, i) => `w${i}`).join(" ");
+        expect(errorsAfter((g) => { g[0].evidence[0].quote = words(10); })).toEqual([]);
+        expect(errorsAfter((g) => { g[0].evidence[0].quote = words(40); })).toEqual([]);
+        expect(errorsAfter((g) => { g[0].evidence[0].quote = words(9); })).toEqual(["q001.evidence[0].quote: must be 10-40 words"]);
+        expect(errorsAfter((g) => { g[0].evidence[0].quote = words(41); })).toEqual(["q001.evidence[0].quote: must be 10-40 words"]);
+    });
+
+    it("rejects blank strings, unknown evidence fields and values outside the enums", () => {
+        expect(errorsAfter((g) => { g[0].question = "   "; })).toEqual(["q001.question: must not be empty"]);
+        expect(errorsAfter((g) => { g[0].reference_answer = ""; })).toEqual(["q001.reference_answer: must not be empty"]);
+        expect(errorsAfter((g) => { g[0].key_facts = ["ok", " "]; })).toEqual(["q001.key_facts[1]: must not be empty"]);
+        expect(errorsAfter((g) => { g[0].evidence[0].page = 3; })[0]).toMatch(/^q001\.evidence\[0\]: /);
+        expect(errorsAfter((g) => { g[0].evidence[0].required = "yes"; })[0]).toMatch(/^q001\.evidence\[0\]\.required: /);
+        expect(errorsAfter((g) => { g[0].type = "opinion"; })[0]).toMatch(/^q001\.type: /);
+        expect(errorsAfter((g) => { g[0].difficulty = "medium"; })[0]).toMatch(/^q001\.difficulty: /);
+        expect(errorsAfter((g) => { g[0].source = "llm"; })[0]).toMatch(/^q001\.source: /);
+        expect(errorsAfter((g) => { delete g[0].reviewed; })[0]).toMatch(/^q001\.reviewed: /);
+    });
 });
 
 describe("validateGolden", () => {

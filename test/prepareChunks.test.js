@@ -4,6 +4,7 @@ import path from "node:path";
 import {createHash} from "node:crypto";
 import {describe, expect, it} from "vitest";
 import {CHUNKER, DOCUMENTS, PDF_DIR} from "../src/config.js";
+import {chunkPaper} from "../src/ingest/chunkPaper.js";
 import {cleanPdfText} from "../src/ingest/cleanPdfText.js";
 import {loadPapers, pdfPathFor} from "../src/ingest/manifest.js";
 import {loadDocument} from "../src/loadDocument.js";
@@ -93,6 +94,35 @@ describe("preparePaperChunks (paper mode)", () => {
         expect(intro.payload.pageStart).toBe(2);
         expect(chunks[0].payload.pageStart).toBe(1);
     });
+
+    it("copies section, page span and offsets from chunkPaper unchanged, including a chunk across a page break", () => {
+        // Page 1 ends mid-sentence; cleanPdfText joins the paragraph across the break.
+        const split = [
+            {page: 1, text: ["1 Introduction", LONG.repeat(3) + "It keeps reading the"].join("\n")},
+            {page: 2, text: ["retrieved passages and critiques each of them. " + LONG.repeat(2), "2 Method", LONG.repeat(5)].join("\n")},
+        ];
+        const cl = cleanPdfText(split, {paperId: "2310.11511v1"});
+        const out = preparePaperChunks(paper, cl);
+        const raw = chunkPaper(cl);
+        expect(out).toHaveLength(raw.length);
+        out.forEach((c, i) => {
+            const {section, pageStart, pageEnd, charStart, charEnd, text} = raw[i];
+            expect(c.payload).toMatchObject({section, pageStart, pageEnd, charStart, charEnd, text});
+        });
+        const intro = out.find((c) => c.payload.section === "1 Introduction");
+        expect(intro.payload.text).toContain("reading the retrieved passages");
+        expect(intro.payload.charStart).toBeLessThan(cl.pageStarts[1]); // the page break lies inside the chunk
+        expect(intro.payload.charEnd).toBeGreaterThan(cl.pageStarts[1]);
+        expect([intro.payload.pageStart, intro.payload.pageEnd]).toEqual([1, 2]);
+    });
+
+    it("passes minChunkChars / maxChunkChars through to chunkPaper", () => {
+        const limits = {minChunkChars: 100, maxChunkChars: 300};
+        const small = preparePaperChunks(paper, cleaned, limits);
+        expect(small.map((c) => c.payload.text)).toEqual(chunkPaper(cleaned, limits).map((c) => c.text));
+        expect(small.length).toBeGreaterThan(chunks.length); // 8 chunks vs 3 with the default limits
+        for (const c of small) expect(c.payload.text.length).toBeLessThanOrEqual(300);
+    });
 });
 
 describe("prepareChunks (.txt mode, eval:bm25) is unchanged", () => {
@@ -116,7 +146,7 @@ describe("prepareChunks (.txt mode, eval:bm25) is unchanged", () => {
 // Real PDF end to end (skipped when the PDFs have not been downloaded)
 // ---------------------------------------------------------------------------------------------------------
 const rag = loadPapers().find((p) => p.shortName === "RAG");
-describe.skipIf(!rag || !fs.existsSync(pdfPathFor(rag, PDF_DIR)))("loadPaperChunks on a real PDF (RAG, 2005.11401v4)", () => {
+describe.skipIf(!rag || !fs.existsSync(pdfPathFor(rag, PDF_DIR)))("loadPaperChunks on a real PDF (RAG, 2005.11401v4) (skipped without data/pdfs/: npm run data:download)", () => {
     it("loads, cleans and prepares deterministically", async () => {
         const a = await loadPaperChunks(rag);
         const b = await loadPaperChunks(rag);
@@ -146,6 +176,19 @@ describe("ingest-stats removeStaleOutputs", () => {
             expect(removed).toEqual(["2310.11511v1.txt"]);
             expect(fs.readdirSync(dir).sort()).toEqual(["2005.11401v4.jsonl", "2005.11401v4.txt", "_stats.json", "notes.txt"]);
             expect(removeStaleOutputs(path.join(dir, "missing"), ".txt", new Set())).toEqual([]);
+        } finally {
+            fs.rmSync(dir, {recursive: true, force: true});
+        }
+    });
+});
+
+describe("loadPaperChunks without the PDF (offline)", () => {
+    it("reports a missing PDF with the download hint, and refuses an unimplemented chunker before reading", async () => {
+        const record = loadPapers()[0]; // committed manifest; its PDF is not in the empty temp dir
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "papertrail-nopdf-"));
+        try {
+            await expect(loadPaperChunks(record, {pdfDir: dir})).rejects.toThrow(/Cannot read PDF .*\.pdf.*data:download/);
+            await expect(loadPaperChunks(record, {pdfDir: dir, chunker: "fixed512_o64"})).rejects.toThrow(/not implemented/);
         } finally {
             fs.rmSync(dir, {recursive: true, force: true});
         }

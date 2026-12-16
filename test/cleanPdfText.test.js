@@ -130,6 +130,24 @@ describe("P4 running headers and footers", () => {
         const out = clean([["Same top", "1 Introduction", "a."], ["Same top", "b."]]);
         expect(out.fullText).toContain("Same top");
     });
+
+    it("only considers the top and bottom 3 lines, and ignores very short repeated lines", () => {
+        // 8 lines per page: indices 0-2 and 5-7 are edges; the repeated sentence sits at index 3.
+        const mid = [1, 2, 3, 4].map((n) => [
+            `top ${"x".repeat(n)} line`, `second ${"y".repeat(n)}`, `third ${"z".repeat(n)}`,
+            "Repeated middle sentence here.",
+            `fifth ${"w".repeat(n)}`, `sixth ${"v".repeat(n)}`, `seventh ${"u".repeat(n)}`,
+            `p. ${n}`, // bottom edge on every page, but its key "p. #" has only 2 non-digit, non-space chars
+        ]);
+        expect(findRunningHeaders(mid).size).toBe(0);
+        const out = clean(mid);
+        expect(out.removed.runningHeaders).toBe(0);
+        expect(out.fullText.split("Repeated middle sentence here.")).toHaveLength(5); // all 4 copies kept
+        expect(out.fullText).toContain("p. 4");
+        // Control: the same sentence at the top of each page is a running header.
+        const top = mid.map((lines) => ["Repeated middle sentence here.", ...lines.slice(1, 3), ...lines.slice(4)]);
+        expect(findRunningHeaders(top).has("Repeated middle sentence here.")).toBe(true);
+    });
 });
 
 describe("P5 de-hyphenation", () => {
@@ -185,6 +203,23 @@ describe("P5 de-hyphenation", () => {
     it("turns control characters into spaces", () => {
         const out = clean([["1 Introduction", "odd\u0007bytes\u001Fhere."]]);
         expect(out.fullText).toContain("odd bytes here.");
+    });
+
+    it("keeps an unspaced real dash at a line end as \"-\" instead of treating it as a hyphenation break", () => {
+        for (const dash of ["\u2014", "\u2013", "\u2012", "\u2015", "\u2212"]) {
+            const out = clean([["1 Introduction", `we get a good answer${dash}`, "which is fast here."]]);
+            expect(out.fullText, dash).toBe("1 Introduction\nwe get a good answer-which is fast here.");
+            expect(out.removed.hyphenationsJoined).toBe(0);
+        }
+        // Control: the same break with a plain hyphen is a syllable break to decideHyphen and gets joined.
+        const hyphen = clean([["1 Introduction", "we get a good answer-", "which is fast here."]]);
+        expect(hyphen.fullText).toBe("1 Introduction\nwe get a good answerwhich is fast here.");
+        expect(hyphen.removed.hyphenationsJoined).toBe(1);
+    });
+
+    it("drops a U+E000 already in the input, a dash-only line, and NUL / C1 control characters", () => {
+        const out = clean([["1 Introduction", "odd\uE000mark and\u0093quote\u0000nul text", "\u2014", "goes on here."]]);
+        expect(out.fullText).toBe("1 Introduction\noddmark and quote nul text goes on here.");
     });
 });
 
@@ -356,6 +391,27 @@ describe("determinism and edge cases", () => {
         expect(out.paperId).toBe("2005.11401v4");
         expect(out.fullText).toBe("1 Introduction\nText.");
     });
+
+    it("reports the page count, and removed.lines as the sum of the line-removing rules", () => {
+        const out = clean([
+            ["arXiv:2310.11511v1 [cs.CL] 17 Oct 2023", "Running head text", "1 Introduction", "Body uses retrie-", "val here.", "3"],
+            ["Running head text", "More body.", "4"],
+            ["Running head text", "References", "J. Doe. Title. 2019."],
+            ["Running head text", "A Implementation Details", "We use 8 GPUs."],
+        ], {keepAppendices: false});
+        expect(out.pages).toBe(4);
+        expect(out.appendixFound).toBe(true);
+        expect(out.fullText).toBe("1 Introduction\nBody uses retrieval here.\nMore body.");
+        expect(out.removed).toEqual({
+            stamps: 1, // the arXiv stamp
+            pageNumbers: 2, // "3", "4"
+            runningHeaders: 4, // "Running head text" on pages 1-4
+            referenceLines: 2, // "References", "J. Doe. Title. 2019."
+            appendixLines: 2, // "A Implementation Details", "We use 8 GPUs." (keepAppendices: false)
+            hyphenationsJoined: 1, // "retrie-" + "val"
+            lines: 11, // 1 + 2 + 4 + 2 + 2 = 11 (hyphenationsJoined is not a removed line)
+        });
+    });
 });
 
 // ---------------------------------------------------------------------------------------------------------
@@ -364,7 +420,7 @@ describe("determinism and edge cases", () => {
 const selfRag = loadPapers().find((p) => p.shortName === "Self-RAG");
 const selfRagPdf = selfRag ? pdfPathFor(selfRag, PDF_DIR) : "";
 
-describe.skipIf(!fs.existsSync(selfRagPdf))("real PDF: Self-RAG (2310.11511v1)", () => {
+describe.skipIf(!fs.existsSync(selfRagPdf))("real PDF: Self-RAG (2310.11511v1) (skipped without data/pdfs/: npm run data:download)", () => {
     it("removes stamp, headers and references and keeps the appendix", async () => {
         const {loadPdf} = await import("../src/ingest/loadPdf.js");
         const {pages} = await loadPdf(selfRagPdf);

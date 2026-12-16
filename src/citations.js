@@ -13,7 +13,7 @@ const ARXIV_ABS_BASE = "https://arxiv.org/abs/";
 const PAPER_ID_RE = /^(?:(\d{4}\.\d{4,5})|([a-z-]+(?:\.[A-Z]{2})?\/\d{7}))v\d+$/;
 /** One citation marker: digits separated by commas or a dash range. */
 const MARKER_RE = /\[(\s*\d+(?:\s*(?:,|-|–)\s*\d+)*\s*)\]/g;
-/** Longest dash range expanded ("[1-5]"); longer ones are treated as invalid rather than expanded. */
+/** Longest dash range expanded ("[1-5]"); a longer one is not expanded: its two ends are checked as separate markers ("[1-21]" → [1][21]). */
 const MAX_RANGE = 20;
 
 /**

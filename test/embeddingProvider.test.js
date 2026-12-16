@@ -189,6 +189,54 @@ describe("embed(): spend ledger", () => {
         expect(client.embeddings.create).not.toHaveBeenCalled();
         expect(ledger()).toHaveLength(1);
     });
+
+    it("writes no ledger line for a call refused before sending, or a request that fails without a response", async () => {
+        // Refused before any cache lookup: no caller.
+        await expect(makeProvider().embed(["x"], /** @type {any} */ ({}))).rejects.toThrow(/opts\.caller is required/);
+        // Refused before any request: input over the per-input token limit.
+        const client = mockClient();
+        await expect(makeProvider({client, maxInputTokens: 3}).embed(["one two three four five"], {caller: "index"})).rejects.toThrow(/over the 3-token/);
+        expect(client.embeddings.create).not.toHaveBeenCalled();
+        // Sent but rejected with no response (network error): nothing was billed, nothing is ledgered.
+        const failing = {embeddings: {create: vi.fn(async () => { throw new Error("network down"); })}};
+        await expect(makeProvider({client: failing}).embed(["x"], {caller: "index"})).rejects.toThrow(/network down/);
+        expect(failing.embeddings.create).toHaveBeenCalledTimes(1);
+        expect(fs.existsSync(ledgerPath)).toBe(false);
+    });
+
+    it("keeps the paid batch's ledger line and cached vectors when the hard stop hits a later batch of the same call", async () => {
+        const client = mockClient();
+        const cache = openCache("embed", {dir, shared: false});
+        const provider = makeProvider({
+            client,
+            cache,
+            model: "acme-embed-1",
+            prices: {"acme-embed-1": 200_000}, // USD per 1M tokens: 3 tokens = 3 * 200_000 / 1e6 = $0.60
+            hardStopUsd: 1,
+            maxInputTokens: 100,
+            maxInputsPerRequest: 1, // one text per request
+        });
+        // Batch 1: est $0.60, today $0 -> sent, usage 3 tokens = $0.60 ledgered.
+        // Batch 2: est $0.60, today $0.60 -> 0.60 + 0.60 = $1.20 > $1.00 -> refused before sending.
+        await expect(provider.embed(["one two three", "four five six"], {caller: "index"})).rejects.toThrow(/hard stop/);
+        expect(client.embeddings.create).toHaveBeenCalledTimes(1);
+        const lines = ledger();
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toMatchObject({caller: "index", inputs: 1, tokens: 3});
+        expect(lines[0].usd).toBeCloseTo(0.6, 12);
+        expect(cache.size).toBe(1);
+        expect(provider.uncached(["one two three", "four five six"])).toEqual(["four five six"]);
+    });
+
+    it("records the distinct texts sent as inputs, not the texts passed in", async () => {
+        const client = mockClient();
+        const provider = makeProvider({client});
+        await provider.embed(["a", "a", "b"], {caller: "index"}); // 2 distinct misses, 1 request
+        await provider.embed(["a", "a"], {caller: "index"}); // all cached
+        expect(client.embeddings.create.mock.calls.map(([body]) => body.input)).toEqual([["a", "b"]]);
+        // mockClient usage: 3 tokens per input -> 2 * 3 = 6 tokens billed.
+        expect(ledger().map((e) => [e.inputs, e.tokens])).toEqual([[2, 6], [0, 0]]);
+    });
 });
 
 describe("embed(): concurrency and returned vectors", () => {

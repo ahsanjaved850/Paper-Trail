@@ -142,6 +142,29 @@ describe("scoreQuestion (toy collection, hand-computed)", () => {
     it("idealGrades keeps only relevant chunks from gold papers", () => {
         expect(idealGrades(collection, spans).sort()).toEqual([1, 1, 2]);
     });
+
+    it("custom ks: a sub-threshold overlap does not count as covering a span (hand-computed)", () => {
+        // ranked [c5, c1, c3, c2, c4]
+        //   rank 1 c5: other paper                 -> grade 0, covers nothing
+        //   rank 2 c1: 10 of A's 100 chars (10%)   -> grade 0, so it does NOT cover A
+        //   rank 3 c3: 20 of B's 40 chars (50%)    -> grade 1, covers B
+        //   rank 4 c2: all of A                    -> grade 2, covers A
+        // hit@2 = 0; hit@3 = hit@4 = 1
+        // evidence_recall@2 = 0/2 = 0; @3 = 1/2 (B) = 0.5; @4 = 2/2 (A, B) = 1
+        // mrr@10, ndcg@10 and paper_hit@5 keep their fixed cut-offs whatever ks is:
+        //   mrr@10 = 1/3; paper_hit@5 = 1 (c1 is from gold paper P1)
+        const ranked = [c5, c1, c3, c2, c4];
+        const {metrics} = scoreQuestion({ranked, spans, collection, ks: [2, 3, 4]});
+        expect(metrics).toEqual({
+            "hit@2": 0, "evidence_recall@2": 0,
+            "hit@3": 1, "evidence_recall@3": 0.5,
+            "hit@4": 1, "evidence_recall@4": 1,
+            "mrr@10": expect.closeTo(1 / 3, 12),
+            // same ranking as the first test: DCG = 1/log2(4) + 2/log2(5); IDCG = 2 + 1/log2(3) + 1/2
+            "ndcg@10": expect.closeTo((0.5 + 2 / LOG2_5) / (2 + 1 / LOG2_3 + 0.5), 12),
+            "paper_hit@5": 1,
+        });
+    });
 });
 
 describe("macro-averaging", () => {

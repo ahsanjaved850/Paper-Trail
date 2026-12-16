@@ -1,0 +1,327 @@
+/* PaperTrail page. System fonts only: no external fonts or CDNs, so the page works offline. */
+
+:root {
+    color-scheme: light dark;
+    --bg: #fbfaf7;
+    --surface: #ffffff;
+    --text: #1d1d1f;
+    --muted: #5f6368;
+    --border: #dcd8cf;
+    --accent: #1f5fbf;
+    --accent-text: #ffffff;
+    --accent-soft: #e6eefb;
+    --error-bg: #fdecea;
+    --error-text: #8a1c12;
+    --quote-bg: #f4f2ec;
+    --focus: #f0a400;
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+    --radius: 10px;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #16171a;
+        --surface: #1f2024;
+        --text: #ececec;
+        --muted: #a5a8ad;
+        --border: #3a3c42;
+        --accent: #7fb0ff;
+        --accent-text: #0d1b33;
+        --accent-soft: #24324a;
+        --error-bg: #3b1d1a;
+        --error-text: #ffb4a9;
+        --quote-bg: #26272c;
+        --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { font-size: 100%; }
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 1.0625rem;
+    line-height: 1.6;
+    -webkit-text-size-adjust: 100%;
+}
+
+[hidden] { display: none !important; }
+
+:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+}
+
+.column {
+    max-width: 46rem;
+    margin: 0 auto;
+    padding: 2.5rem 1.25rem 4rem;
+}
+
+/* ---- header ---------------------------------------------------------------------------------------- */
+.masthead h1 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 2.25rem;
+    letter-spacing: -0.01em;
+}
+.tagline {
+    margin: 0.25rem 0 2rem;
+    color: var(--muted);
+}
+
+/* ---- question form --------------------------------------------------------------------------------- */
+.label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 0.4rem;
+}
+textarea {
+    display: block;
+    width: 100%;
+    min-height: 5.5rem;
+    padding: 0.75rem 0.9rem;
+    font: inherit;
+    color: inherit;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    resize: vertical;
+}
+textarea:focus { border-color: var(--accent); }
+
+.ask-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+.hint, .counter {
+    margin: 0.35rem 0 0;
+    font-size: 0.875rem;
+    color: var(--muted);
+}
+.counter { font-variant-numeric: tabular-nums; }
+.counter.near { color: var(--error-text); font-weight: 600; }
+
+.ask-actions { margin-top: 0.9rem; }
+.config {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    flex: 1 1 16rem;
+}
+.label-inline { font-size: 0.9rem; color: var(--muted); }
+select {
+    min-width: 0;
+    max-width: 100%;
+    flex: 1 1 auto;
+    padding: 0.45rem 0.6rem;
+    font: inherit;
+    font-size: 0.9rem;
+    color: inherit;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+button { font: inherit; cursor: pointer; }
+button:disabled { cursor: progress; opacity: 0.65; }
+
+.primary {
+    margin-left: auto;
+    padding: 0.6rem 1.6rem;
+    font-weight: 600;
+    color: var(--accent-text);
+    background: var(--accent);
+    border: none;
+    border-radius: var(--radius);
+}
+
+/* ---- status and errors ------------------------------------------------------------------------------ */
+.status {
+    min-height: 1.6em;
+    margin: 1.25rem 0 0;
+    color: var(--muted);
+    font-size: 0.95rem;
+}
+.elapsed { font-variant-numeric: tabular-nums; }
+.panel-status:empty { display: none; }
+.error {
+    margin: 1rem 0 0;
+    padding: 0.75rem 1rem;
+    color: var(--error-text);
+    background: var(--error-bg);
+    border-radius: var(--radius);
+}
+
+/* ---- answer ----------------------------------------------------------------------------------------- */
+.result {
+    margin-top: 1.75rem;
+    padding: 1.25rem 1.4rem 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+.section-title {
+    margin: 0 0 0.5rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+.answer-text {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.answer-text.refusal { font-style: italic; }
+.note {
+    margin: 0.5rem 0 0;
+    font-size: 0.9rem;
+    color: var(--muted);
+}
+
+.cite {
+    display: inline;
+    margin: 0 0.1em;
+    padding: 0 0.3em;
+    font-size: 0.85em;
+    font-weight: 600;
+    line-height: 1.3;
+    vertical-align: baseline;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border: 1px solid transparent;
+    border-radius: 5px;
+}
+.cite:hover, .cite[aria-expanded="true"] { border-color: var(--accent); }
+
+.sources { margin-top: 1.25rem; }
+.sources:empty { display: none; }
+.source-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.source-list li + li { margin-top: 0.35rem; }
+.source {
+    display: flex;
+    gap: 0.6rem;
+    width: 100%;
+    padding: 0.45rem 0.6rem;
+    text-align: left;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 0.92rem;
+    line-height: 1.4;
+}
+.source:hover, .source[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.source-n { color: var(--accent); font-weight: 600; flex: none; }
+.source-label { overflow-wrap: anywhere; }
+
+.timings {
+    margin: 1rem 0 0;
+    font-size: 0.82rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+.timings:empty { display: none; }
+
+/* ---- source panel ------------------------------------------------------------------------------------ */
+.panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(30rem, 100%);
+    overflow-y: auto;
+    padding: 1.25rem 1.4rem 2rem;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    z-index: 10;
+}
+.panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+.panel-kicker {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+.close {
+    padding: 0.35rem 0.8rem;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 0.9rem;
+}
+.panel-title {
+    margin: 0.75rem 0 0.25rem;
+    font-family: var(--serif);
+    font-size: 1.3rem;
+    line-height: 1.3;
+}
+.panel-title:focus { outline: none; }
+.panel-title:focus-visible { outline: 3px solid var(--focus); }
+.panel-meta {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+.passage {
+    margin: 1rem 0 0;
+    padding: 0.9rem 1rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: var(--quote-bg);
+    border-left: 3px solid var(--accent);
+    border-radius: 0 8px 8px 0;
+    font-size: 0.97rem;
+}
+.passage:empty { display: none; }
+.panel-link { margin: 1rem 0 0; }
+.panel-link a { color: var(--accent); font-weight: 600; }
+
+/* ---- wide screens: the panel sits beside the column instead of over it ----------------------------- */
+@media (min-width: 64rem) {
+    .layout.panel-open { padding-right: min(30rem, 100%); }
+}
+
+/* ---- phone width ---------------------------------------------------------------------------------- */
+@media (max-width: 40rem) {
+    body { font-size: 1rem; }
+    .column { padding: 1.5rem 1rem 3rem; }
+    .masthead h1 { font-size: 1.85rem; }
+    .result { padding: 1rem; }
+    .primary { width: 100%; margin-left: 0; }
+    .panel { width: 100%; border-left: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .panel { animation: slide-in 160ms ease-out; }
+    @keyframes slide-in {
+        from { transform: translateX(1.5rem); opacity: 0; }
+        to { transform: none; opacity: 1; }
+    }
+}

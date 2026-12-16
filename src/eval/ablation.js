@@ -384,16 +384,17 @@ export function renderAblation(a) {
 
 /**
  * @param {string[]} argv
- * @param {{ resultsDir?: string, log?: (msg: string) => void }} [opts]
+ * @param {{ resultsDir?: string, log?: (msg: string) => void, gate?: () => ReturnType<typeof goldenGate> }} [opts] -
+ *   `gate` defaults to the real goldenGate (needs data/text/); tests pass a stand-in so they run in a fresh clone.
  */
-export async function main(argv, {resultsDir = RESULTS_DIR, log = console.log} = {}) {
+export async function main(argv, {resultsDir = RESULTS_DIR, log = console.log, gate = goldenGate} = {}) {
     const opts = parseArgs(argv);
     if (opts.help) {
         log(`${USAGE}\n\nConfigs this pipeline defines: ${Object.keys(RETRIEVAL_CONFIGS).join(", ")}.`);
         return 0;
     }
     if (opts.notDefined.length) log(`ablation: not defined by this pipeline.js, skipped: ${opts.notDefined.join(", ")}`);
-    const golden = goldenGate();
+    const golden = gate();
     const items = golden.items.filter((i) => i.split === opts.split);
     log(`ablation: golden ${golden.path} PASS, sha256 ${golden.sha256.slice(0, 12)}…; ${items.length} ${opts.split} questions (${items.filter((i) => i.answerable).length} answerable)`);
     const runId = opts.runId ?? resolveRunId(defaultRunId({date: localDate(), split: opts.split, goldenSha: golden.sha256}), resultsDir);

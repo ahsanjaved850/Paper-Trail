@@ -647,9 +647,8 @@ function parseAnswerJSON(text) {
 }
 
 /**
- * The trace ask() returns: the shared Trace plus `retrieval.refused_by`, which rule refused (null when the
- * answer was not a refusal; "llm" when the answer model refused).
- * @typedef {Trace & { retrieval: Trace["retrieval"] & { refused_by: RetrievalRefusalRule | "llm" | null } }} PipelineTrace
+ * The trace ask() returns (Trace in types.js, which includes `retrieval.refused_by`).
+ * @typedef {Trace} PipelineTrace
  */
 
 /**

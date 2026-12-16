@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+    <meta name="referrer" content="no-referrer">
+    <title>PaperTrail</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./app.js"></script>
+</head>
+<body>
+<div class="layout" id="layout">
+    <main class="column" id="main">
+        <header class="masthead">
+            <h1>PaperTrail</h1>
+            <p class="tagline">Ask anything about 20 papers on retrieval-augmented generation. Every answer is cited to the page.</p>
+        </header>
+
+        <form id="ask-form" class="ask" novalidate>
+            <label for="question" class="label">Your question</label>
+            <textarea id="question" name="question" rows="3" maxlength="1000" required
+                      placeholder="What does HyDE generate before retrieval?"
+                      aria-describedby="question-help question-counter"></textarea>
+            <div class="ask-row">
+                <p id="question-help" class="hint">Enter to ask, Shift+Enter for a new line.</p>
+                <p id="question-counter" class="counter">0 / 1000</p>
+            </div>
+
+            <div class="ask-row ask-actions">
+                <div class="config" id="config-row" hidden>
+                    <label for="config" class="label-inline">Retrieval</label>
+                    <select id="config" name="config"></select>
+                </div>
+                <button type="submit" id="ask-button" class="primary">Ask</button>
+            </div>
+        </form>
+
+        <p class="status"><span id="status" role="status" aria-live="polite"></span> <span id="elapsed" class="elapsed" aria-hidden="true"></span></p>
+        <p id="error" class="error" role="alert" hidden></p>
+
+        <section id="result" class="result" aria-labelledby="answer-heading" hidden>
+            <h2 id="answer-heading" class="section-title">Answer</h2>
+            <div id="answer" class="answer"></div>
+            <div id="sources" class="sources"></div>
+            <p id="timings" class="timings"></p>
+        </section>
+    </main>
+
+    <aside id="passage-panel" class="panel" aria-labelledby="passage-title" hidden>
+        <div class="panel-head">
+            <p class="panel-kicker" id="passage-kicker">Source</p>
+            <button type="button" id="panel-close" class="close" aria-label="Close source panel">Close</button>
+        </div>
+        <h2 id="passage-title" class="panel-title" tabindex="-1"></h2>
+        <p id="passage-meta" class="panel-meta"></p>
+        <p id="passage-status" class="status panel-status" role="status" aria-live="polite"></p>
+        <blockquote id="passage-text" class="passage"></blockquote>
+        <p class="panel-link"><a id="passage-link" target="_blank" rel="noopener noreferrer" hidden>Open on arXiv</a></p>
+    </aside>
+</div>
+</body>
+</html>

@@ -24,6 +24,38 @@ describe("normalizeText", () => {
         const once = normalizeText("ﬁ “x” –  y\n\n\n z");
         expect(normalizeText(once)).toBe(once);
     });
+
+    it("turns a lone \"\\r\" into \"\\n\" too", () => {
+        // \r\r\r\r -> 4 newlines -> collapsed to one blank line
+        expect(normalizeText("a\rb\r\rc\r\r\r\rd")).toBe("a\nb\n\nc\n\nd");
+    });
+
+    it("maps every listed quote, dash and invisible variant", () => {
+        // ´ (U+00B4) and ″ (U+2033) are left out: NFKC runs first and turns them into " ́" and "''".
+        expect(normalizeText("\u2018a\u2019 \u201Ab\u201B \u2032c`")).toBe("'a' 'b' 'c'");
+        expect(normalizeText("\u201Ca\u201D \u201Eb\u201F \u00ABc\u00BB")).toBe('"a" "b" "c"');
+        expect(normalizeText("a\u2010b\u2011c\u2012d\u2013e\u2014f\u2015g\u2212h")).toBe("a-b-c-d-e-f-g-h");
+        expect(normalizeText("\uFEFFa\u00ADb\u200Bc\u200Cd\u200De\u2060f")).toBe("abcdef");
+    });
+
+    it("folds full-width forms and Unicode spaces (NFKC)", () => {
+        expect(normalizeText("\uFF32\uFF21\uFF27\u3000\uFF11\uFF12 x\u2003y")).toBe("RAG 12 x y");
+    });
+
+    it("is idempotent on inputs that hit every replacement step", () => {
+        const inputs = [
+            "a\r\rb",
+            "\u2033x\u2033 caf\u00B4e",
+            "\uFEFF\u201Ex\u201F \u2015 \u2212",
+            "\uFF32\u3000\u00A0\t x \r\n\r\n\r\n y ",
+            "a\t\nb\u00A0\nc \t\n\u3000d",
+            "retrie\u00AD\nval \u200B \u2010 \u2011",
+        ];
+        for (const input of inputs) {
+            const once = normalizeText(input);
+            expect(normalizeText(once), JSON.stringify(input)).toBe(once);
+        }
+    });
 });
 
 describe("dehyphenate", () => {

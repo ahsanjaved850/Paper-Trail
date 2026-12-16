@@ -8,9 +8,10 @@
         "module": "nodenext",
         "moduleResolution": "nodenext",
         "target": "es2022",
+        "lib": ["es2022", "dom", "dom.iterable"],
         "skipLibCheck": true
     },
-    "include": ["src", "scripts", "test", "qdrant_demo"],
+    "include": ["src", "scripts", "test", "qdrant_demo", "public"],
     "exclude": [
         "node_modules"
     ]

@@ -562,7 +562,7 @@ Rules for every step:
 
 ### Step 2: retrieval upgrades and ablation table (agent, up to 3 h)
 
-**Status: ✅ done** (2026-12-16): signed off by the owner, tag `step-2`. R3 (hybrid + reranker) is the default; it shows no significant difference from R2 on EvR@5 and a significant gain on hit@5. Results in [STATUS.md](STATUS.md) and `results/ablation-2026-12-16/`.
+**Status: ✅ done** (2026-12-16): signed off by the owner, commit `920b718`, tag `step-2`. R3 (hybrid + reranker) is the default; it shows no significant difference from R2 on EvR@5 and a significant gain on hit@5. Results in [STATUS.md](STATUS.md) and `results/ablation-2026-12-16/`.
 
 **Objective:** move to native Qdrant hybrid search, add a reranker, and measure each against the baseline.
 

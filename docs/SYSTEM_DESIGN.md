@@ -384,13 +384,100 @@ Full metric definitions and judge rules: PRD §14.
  *   Promise<{answer: string, citations: Citation[], refused: boolean, trace: Trace}> */
 ```
 
-HTTP API (Step 3):
+HTTP API (Step 3): `src/server/` (Fastify 5). The shapes are typed in `src/types.js` (`AskRequest`, `AskResponse`, `ChunkView`, `ConfigList`, `HealthStatus`, `ApiError`, `ApiErrorCode`); `npm run serve` listens on `127.0.0.1:3000` (env `HOST`, `PORT`).
 
-| Route | Purpose |
-|---|---|
-| `POST /api/ask` `{question, config?}` | Runs `ask()`. Question 1–1,000 chars; unknown config → 400. Body capped at 10 KB. |
-| `GET /api/chunks/:id` | Chunk text and metadata, for the citation side panel |
-| `GET /healthz` | `{ollama, qdrant, model, collection}` |
+| Route | Success | Errors |
+|---|---|---|
+| `POST /api/ask` `{question, config?}` | 200 `AskResponse` | 400 `BAD_REQUEST`, 413 `PAYLOAD_TOO_LARGE`, 503 `OLLAMA_UNAVAILABLE` / `QDRANT_UNAVAILABLE` / `RERANKER_UNAVAILABLE` / `BUSY`, 500 `INTERNAL` |
+| `GET /api/chunks/:id` | 200 `ChunkView` | 400 `BAD_REQUEST` (not a UUID), 404 `NOT_FOUND`, 503 `QDRANT_UNAVAILABLE` |
+| `GET /api/configs` | 200 `ConfigList` | — |
+| `GET /healthz` | 200 `HealthStatus` when every check is `"ok"` or `"not_used"` | 503 with the same `HealthStatus` body |
+| `GET /*` | The web page from `public/` | 404 `NOT_FOUND` (`ApiError` body) for anything else, including unknown `/api/...` routes |
+
+**`POST /api/ask` validation** (all 400 `BAD_REQUEST`): the body must be a JSON object with `question` (a string) and optionally `config` (a string) and nothing else. Unknown fields are refused, never dropped, and types are never coerced (`42` is not `"42"`). `question` is trimmed, then must be 1 to `API_QUESTION_MAX_CHARS` (1,000) characters (UTF-16 code units, as the browser's `maxlength` counts them). `config` must be one of `R0, R1m, R2, R1q, R2n, R2-t, R3, R4` (the message lists them); without it the default `RETRIEVAL_CONFIG` (R3) runs. Invalid JSON, an empty body and a body that is not `application/json` are 400 too (Fastify's 415 is mapped to 400). A body over `API_BODY_LIMIT_BYTES` (10,240 bytes) is 413 `PAYLOAD_TOO_LARGE`, before it is parsed.
+
+**Error body** (`ApiError`), for every non-2xx answer except `/healthz`'s 503 (and Fastify's own 503 to requests that arrive while the server is shutting down):
+
+```json
+{"error": {"code": "BAD_REQUEST", "message": "The question is longer than 1000 characters."}}
+```
+
+| `code` | Status | When | `message` |
+|---|---|---|---|
+| `BAD_REQUEST` | 400 | Validation (above); a chunk id that is not a UUID (of any length); a malformed URL (bad `%`-escape); other client errors with their own 4xx status, e.g. an unsatisfiable `Range` on a static file | Says what is wrong, built from the schema's own field names; never echoes request values or the URL |
+| `NOT_FOUND` | 404 | No chunk with that id; unknown route; a static path `@fastify/static` refuses (403) | Fixed |
+| `PAYLOAD_TOO_LARGE` | 413 | Body over 10,240 bytes | Fixed |
+| `OLLAMA_UNAVAILABLE` | 503 | Ollama down, the model not pulled, an LLM call timed out (`LLM_TIMEOUT_MS`) | Fixed |
+| `QDRANT_UNAVAILABLE` | 503 | Qdrant unreachable, the collection missing, any Qdrant client error, Qdrant settings missing from `.env` | Fixed |
+| `RERANKER_UNAVAILABLE` | 503 | The reranker model is missing (`RERANKER_MODEL_MISSING`) or failed to load or run (`RERANKER_LOAD_FAILED`) | Fixed: "Run `npm run models:download`" |
+| `BUSY` | 503 | The question waited more than `LLM_TIMEOUT_MS` (120 s) behind others (§12); also sent (to no one) when the client disconnected while its question waited | Fixed |
+| `INTERNAL` | 500 | Anything else: an embedding API error, invalid model JSON after its retry, a bug | Fixed; the details go to the log only |
+
+A 5xx message is always the fixed sentence for its code, never the error's own text, so it cannot carry keys, credentialed hosts or stack traces. Every message also passes through the same redaction as the logs. The code comes from *where* the error was thrown, not from its wording: the API wraps the LLM provider, the Qdrant client and the reranker so that each error is tagged with its provider (`src/server/errors.js`, `classifyError`). The providers' documented messages are a fallback only.
+
+**Examples** (values are illustrative):
+
+```http
+POST /api/ask
+Content-Type: application/json
+
+{"question": "What does HyDE generate before retrieval?"}
+```
+
+```json
+200
+{
+  "answer": "HyDE first has an instruction-following language model generate a hypothetical document for the query [1].",
+  "citations": [{"n": 1, "chunkId": "34769dc4-1f56-9fc5-57c4-ac3f978bc2d6", "paperId": "2212.10496v1",
+                 "title": "Precise Zero-Shot Dense Retrieval without Relevance Labels", "section": "3 Methodology",
+                 "pageStart": 3, "pageEnd": 3, "score": 6.12, "absUrl": "https://arxiv.org/abs/2212.10496"}],
+  "refused": false,
+  "refusedBy": null,
+  "config": "R3",
+  "configHash": "05532fc02b28",
+  "traceId": "8f0e6a52-3c4b-4d1e-9a57-0c2b7d9e41aa",
+  "timings": {"embed_ms": 310, "retrieve_ms": 240, "rerank_ms": 1560, "rewrite_ms": 0, "llm_ms": 9800, "total_ms": 12100},
+  "usage": {"prompt_tokens": 1450, "output_tokens": 62}
+}
+```
+
+A refusal is still a 200: `{"answer": "I don't know based on the provided papers.", "citations": [], "refused": true, "refusedBy": "rerank_min_score", ...}`, with `usage` 0/0 when the LLM was not called. `refusedBy` is `"thresholds"`, `"rerank_min_score"`, `"llm"` or `null`. The response holds no chunk text; the page fetches a passage per citation:
+
+```http
+GET /api/chunks/34769dc4-1f56-9fc5-57c4-ac3f978bc2d6
+```
+
+```json
+200
+{"chunkId": "34769dc4-1f56-9fc5-57c4-ac3f978bc2d6", "paperId": "2212.10496v1", "arxivId": "2212.10496",
+ "title": "Precise Zero-Shot Dense Retrieval without Relevance Labels", "year": 2022, "section": "3 Methodology",
+ "pageStart": 3, "pageEnd": 3, "text": "HyDE first instructs an instruction-following language model to generate a hypothetical document for the query. …",
+ "absUrl": "https://arxiv.org/abs/2212.10496"}
+```
+
+The chunk is read with one Qdrant `retrieve` (payload only) from the default config's collection. The dense and hybrid collections hold the same ids and payloads, so citations from any config resolve. The id may be upper or lower case. `absUrl` is always rebuilt from `paperId` (`arxivAbsUrl`), never read from the payload.
+
+```http
+GET /api/configs
+```
+
+```json
+200
+{"default": "R3", "configs": [{"id": "R0", "description": "Dense only (Qdrant cosine)"}, {"id": "R1m", "description": "In-memory BM25 only"}, …,
+                              {"id": "R4", "description": "R3 over the question plus multiQueryN rewrites, fused by RRF before reranking"}]}
+```
+
+```http
+GET /healthz
+```
+
+```json
+200
+{"ollama": "ok", "qdrant": "ok", "reranker": "ok", "model": "qwen3.5:9b-q4_K_M",
+ "collection": "rag_papers__te3s_1536__section_v1__hybrid", "config": "R3"}
+```
+
+`/healthz` checks Ollama (`health()`: server up and model pulled) and Qdrant (`collectionExists` on the default config's collection) in parallel. Each check has a 3 s limit and a failure never escapes the route. It also checks that the reranker's model files are on disk (`missingModelFiles`, no model load) when the default config reranks; otherwise `reranker` is `"not_used"`. Any `"down"` or `"missing"` gives 503 with the same body, e.g. `{"ollama": "down", "qdrant": "ok", "reranker": "ok", …}`.
 
 ---
 
@@ -461,12 +548,20 @@ Rules that follow from this:
 | Qdrant upsert error | Batches of ≤ 256, retried once |
 | LLM timeout | 120 s per call; that eval item fails with an error and is excluded and counted |
 | Invalid LLM JSON | One retry, then an error (generation) or `judge_error` (judge) |
+| API: a provider fails during a question | 503 with the provider's code (`OLLAMA_`, `QDRANT_`, `RERANKER_UNAVAILABLE`), anything else 500 `INTERNAL` (§8); the server keeps running and the next question is tried normally |
+| API: the reranker cannot load at start | `npm run serve` still starts and logs a warning, and reranking configs answer 503 `RERANKER_UNAVAILABLE`. When the model files are missing, `/healthz` reports `reranker: "missing"` (503) and asks work once `npm run models:download` has run (no restart needed). `/healthz` only checks that the files exist: damaged files that fail to load still show `"ok"`, and the failure shows only in the start-up warning and the asks' 503 |
 
-**Observability.** Each query produces one trace (§4.5) with per-stage milliseconds, token counts, top scores, whether the LLM was called, the config and its hash, and model tags. The API logs it as one structured pino JSON line; question text is logged only when `LOG_QUESTIONS` allows it.
+**One question at a time (API).** The answer model and the reranker (~2 GB) share 16 GB with everything else, so `POST /api/ask` runs questions one after another through a small in-process FIFO queue (`createAskQueue` in `src/server/app.js`). A question that has not started within `LLM_TIMEOUT_MS` (120 s) is dropped without running and gets 503 `BUSY`. The question that is running is bounded by the providers' own timeouts (120 s per LLM call). A failed question frees the queue like a successful one. A question whose client disconnected while it waited is skipped when its turn comes (no embedding, no LLM call) and logged as `msg: "ask skipped: client disconnected"`. `/healthz`, `/api/chunks/:id` and `/api/configs` do not wait in the queue. When the default config reranks, `npm run serve` loads the reranker before it listens, so the first question does not pay the load. SIGINT/SIGTERM let the running question finish, and a second signal exits at once.
+
+**Observability.** Each query produces one trace (§4.5) with per-stage milliseconds, token counts, top scores, whether the LLM was called, the config and its hash, and model tags. The API logs it as one structured pino JSON line. The logging rules (`src/server/app.js`, `src/server/errors.js`):
+- Level `LOG_LEVEL` (default `info`). Fastify's own per-request lines ("incoming request", "request completed") are off.
+- One `info` line per answered question, `msg: "ask"`: `traceId`, `config`, `configHash`, `timings_ms` (`embed`, `retrieve`, `rerank`, `rewrite`, `llm_prefill`, `llm_gen`, `total`), `queue_ms`, `tokens` (`prompt`, `output`, `embed_query`), `refused`, `refused_by`, `llm_called`, `candidates`, `final`, `invalid_citations`, `models`. A refusal is logged the same way. The question text is added only when `LOG_QUESTIONS=true`, redacted like everything else.
+- A 5xx logs one `error` line, `msg: "request failed"`, with the error code, the route pattern and the error (type, message, code, provider, Qdrant's reason, causes and stack, all redacted). Every 4xx logs one `info` line, `msg: "request rejected"`, with only the code, the status and the route pattern (`/api/chunks/:id`; `null` for unknown routes and malformed URLs), never the raw URL, which may hold user text. A failed `/healthz` check logs a `warn` line.
+- Redaction: the `authorization`, `cookie`, `api-key` and `x-api-key` request headers are redacted by path. Every string that reaches the logger (a pino `logMethod` hook, and the `err` serializer) passes through `redactSecrets`, which replaces `sk-…` keys, `eyJ…` JWTs, `api_key=…`-style pairs (also prefixed, quoted or with an auth scheme: `QDRANT_API_KEY=…`, `client_secret=…`, `'apiKey': '…'`, `Authorization: Basic …`), Bearer tokens and `user:password@` in URLs. It runs in linear time, so long attacker-made strings cannot stall the logger.
 
 **Security.**
 - Secrets come only from `.env`, are validated without being printed, and never reach the browser or the logs (key-like strings are redacted).
-- The API binds to `127.0.0.1`; CORS is off.
+- The API binds to `127.0.0.1` and has no auth; CORS is off (no CORS headers, same origin only). API error messages never carry keys, credentialed hosts or stack traces (§8).
 - The UI inserts all model and chunk text with `textContent`, never `innerHTML`.
 - Retrieved text goes into the prompt as delimited data.
 - CI uses no secrets and no network models.

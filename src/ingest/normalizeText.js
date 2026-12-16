@@ -2,9 +2,15 @@
 // matching all use these functions, so a quote copied from the cleaned text is found again exactly.
 // All functions are pure.
 
-/** Single-quote look-alikes -> "'" (curly quotes, low-9, reversed, prime). */
+/**
+ * Single-quote look-alikes -> "'" (curly quotes, low-9, reversed, prime). NFKC runs first, so "´" never
+ * reaches this pattern: NFKC turns it into a space plus a combining acute accent.
+ */
 const SINGLE_QUOTES = /[‘’‚‛′`´]/g;
-/** Double-quote look-alikes -> '"' (curly, low-9, reversed, double prime, guillemets). */
+/**
+ * Double-quote look-alikes -> '"' (curly, low-9, reversed, guillemets). NFKC runs first and turns the double
+ * prime "″" into two primes, which SINGLE_QUOTES then makes "''" (so it never reaches this pattern).
+ */
 const DOUBLE_QUOTES = /[“”„‟″«»]/g;
 /** Dash look-alikes -> "-" (hyphen, non-breaking hyphen, figure dash, en dash, em dash, bar, minus sign). */
 const DASHES = /[‐‑‒–—―−]/g;

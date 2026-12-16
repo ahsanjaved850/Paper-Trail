@@ -325,3 +325,26 @@ export const REL_PARTIAL_MIN_CHARS = 80;
 /** Golden-set evidence quotes: verbatim, 10-40 words (PRD §7.4, §8.1). */
 export const EVIDENCE_QUOTE_MIN_WORDS = 10;
 export const EVIDENCE_QUOTE_MAX_WORDS = 40;
+
+// ---------------------------------------------------------------------------------------------------------
+// HTTP API and web page (Step 3, STEP3_PLAN)
+// ---------------------------------------------------------------------------------------------------------
+/** Interface the API listens on (env override HOST). Local only by default (SYSTEM_DESIGN §12): no auth, no CORS. */
+export const API_HOST = envString("HOST", "127.0.0.1");
+/** Port the API listens on (env override PORT). */
+export const API_PORT = envNumber("PORT", 3000);
+if (!Number.isInteger(API_PORT) || API_PORT < 1 || API_PORT > 65535) {
+    throw new Error(`Environment variable PORT must be an integer from 1 to 65535, got ${API_PORT}.`);
+}
+/** Longest question POST /api/ask accepts, in characters after trimming (PRD Step 3: 1-1,000). */
+export const API_QUESTION_MAX_CHARS = 1000;
+/** Largest request body the API accepts, in bytes (SYSTEM_DESIGN §8: 10 KB); bigger bodies get 413. */
+export const API_BODY_LIMIT_BYTES = 10_240;
+/** pino log level for the API (env override LOG_LEVEL): fatal, error, warn, info, debug, trace or silent. */
+export const LOG_LEVEL = envString("LOG_LEVEL", "info");
+/** Whether the per-query trace line includes the question text (env override LOG_QUESTIONS=true). Off by default. */
+export const LOG_QUESTIONS = envString("LOG_QUESTIONS", "false").toLowerCase() === "true";
+/** How long one /healthz check (Ollama, Qdrant) may take before it counts as "down". */
+export const HEALTH_CHECK_TIMEOUT_MS = 3000;
+/** The web page's static files, served at / by the API. */
+export const PUBLIC_DIR = path.join(PROJECT_ROOT, "public");

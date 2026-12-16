@@ -337,6 +337,56 @@ n_ret = 24 answerable test questions; Δ = config − R2, paired bootstrap, 10,0
 
 **Owner sign-off (2026-12-16):** the owner read the ablation table and checked the 5 R3 answers (q001, q007, q019, q020, q037): all OK. A2.7 passed. **Step 2 is complete**; commit `feat: native Qdrant hybrid search, cross-encoder reranker and ablation results`, tag `step-2`.
 
+## Step 3: API, web page, tests and CI
+
+Run as waves of parallel tasks: [STEP3_PLAN.md](STEP3_PLAN.md). The page answers over the fixed 20 papers (PDF upload is out of Step 3).
+
+| Wave | Task | Status |
+|---|---|---|
+| 0 | 0.0 Foundation (Fastify, config, API contract types, CI workflow) | ✅ 2026-12-16 |
+| A | A1 API server · A2 Web page · A3 Test suite (PRD gaps, fresh clone) | ✅ 2026-12-16 |
+| B | Live checks, owner browser checklist, CI green | Not started |
+
+### Wave 0 (foundation): done (2026-12-16)
+
+- **Install** (owner-approved network): `fastify` 5.12.10 (brings `pino` 10.4.0) and `@fastify/static` **11.0.0**. 9.3.0 went in first, but `npm audit` flagged two high-severity path advisories in `@fastify/static` ≤ 10.1.1 (GHSA-8pvw-jcv7-9cmj, GHSA-83w8-p2f5-377r), so it was replaced with 11.0.0 (the plan allowed "9 or later"). `npm audit` is back to the 2 pre-existing `undici` findings (see Known issues); the upgrade also removed `glob`/`minimatch` warnings. npm again skipped the `onnxruntime-node`, `protobufjs` and `fsevents` install scripts (harmless, as in Step 2).
+- **npm scripts:** `serve` and `dev` (`node --watch`) → `src/server/serve.js` (A1 writes it), `test:integration` → `RUN_INTEGRATION=1 vitest run`.
+- **`config.js`:** `API_HOST` (`HOST`, default `127.0.0.1`), `API_PORT` (`PORT`, default 3000; a non-integer or out-of-range value throws at import), `API_QUESTION_MAX_CHARS` 1000, `API_BODY_LIMIT_BYTES` 10,240, `LOG_LEVEL` (default `info`), `LOG_QUESTIONS` (default false), `PUBLIC_DIR`.
+- **`types.js`:** the API contract (`AskRequest`, `AskResponse` with `refusedBy`, `ChunkView`, `ConfigList`, `HealthStatus`, `ApiErrorCode` incl. `BUSY`, `ApiError`), and `RefusalRule`; `Trace.retrieval.refused_by` is now part of the shared `Trace`, so B1's local `PipelineTrace` in `pipeline.js` became a plain alias (comment-only change).
+- **`tsconfig.json`:** includes `public/`; `lib` adds `dom` and `dom.iterable` for the page script (the existing code still type-checks).
+- **`.nvmrc`** `26`; **`.github/workflows/ci.yml`:** push and pull_request, `actions/checkout@v5`, `actions/setup-node@v5` (Node from `.nvmrc`, npm cache), then `npm ci`, `typecheck`, `test`, `eval:validate -- --schema-only`, `eval:bm25`; `contents: read`, 15-min timeout, no secrets. Parsed with Ruby's YAML loader (7 steps). First real run is A3.8 in Wave B.
+- **Checks:** `npm run typecheck` exit 0; `npm test` 739 passed, 7 skipped (2 new smoke tests: the API constants, and Fastify + `@fastify/static` loading with an `inject()` round trip); `npm run eval:bm25` hit@1 7/12, hit@5 11/12; `eval:validate -- --schema-only` PASS; `RUN_INTEGRATION=1` hybrid + pipeline 75/75.
+
+### Wave A (API server, web page, test suite): done (2026-12-16)
+
+**A1: API server** (`src/server/app.js`, `errors.js`, `serve.js`; `test/api.test.js`, 73 tests; SYSTEM_DESIGN §8 and §12).
+- `buildApp(deps)` serves `POST /api/ask`, `GET /api/chunks/:id`, `GET /api/configs`, `GET /healthz` and the page (`@fastify/static` from `public/`), exactly as typed in `types.js`. Providers are created on first use: importing or building the app needs no key and loads no model.
+- **Errors:** the LLM, Qdrant client and reranker are wrapped so every error carries its source: Ollama → 503 `OLLAMA_UNAVAILABLE`, Qdrant → `QDRANT_UNAVAILABLE`, reranker → `RERANKER_UNAVAILABLE`, anything else (e.g. an embedding failure) → 500 `INTERNAL` with details only in the log. Unknown routes, malformed URLs, over-long ids and static-file client errors all return an `ApiError` (4xx), never Fastify's raw body. Fastify's silent field-dropping and type coercion are off, so extra fields and `42` for a string are 400s.
+- **Queue:** one ask at a time; a request that waits longer than `LLM_TIMEOUT_MS` gets 503 `BUSY`; a queued question whose client disconnected is skipped (no paid embedding or Ollama call for nobody).
+- **Logging:** one `info` line per ask (`msg: "ask"`, traceId, config, configHash, every timing, tokens, refused, refused_by, llm_called, candidates, final, invalid_citations, models, queue_ms); the question only when `LOG_QUESTIONS` is true; every logged string goes through `redactSecrets` (`sk-…`, `eyJ…`, `api_key=`, `QDRANT_API_KEY=`, `client_secret=`, quoted values, `Authorization: Basic/Bearer`), and the auth/cookie/API-key headers are redacted by path.
+- `serve.js` listens on `API_HOST:API_PORT` (127.0.0.1:3000), warms the reranker first when the default config uses it, and closes cleanly on SIGINT/SIGTERM. `/healthz` checks Ollama, the collection's existence and the reranker's model files on disk (damaged files that fail to load still show "ok"; documented in §12).
+- An independent review (4 reviewers, each finding checked by a second agent) confirmed 11 issues, all fixed with a test that fails when the fix is reverted.
+
+**A2: web page** (`public/index.html`, `app.js`, `render.js`, `styles.css`; `test/ui.test.js`, 54 tests).
+- One column, light and dark themes, phone width, system fonts, nothing loaded from another origin; a meta Content-Security-Policy allows only the page's own files.
+- Question box with a counter (`maxlength` 1,000, pinned by a test to `API_QUESTION_MAX_CHARS`), config picker from `/api/configs`, a seconds counter while a question runs, each matching `[n]` as a button plus a "Sources" list, a side panel that fetches `/api/chunks/:id` (passage text, title, section, pages, "Open on arXiv" in a new tab with `noopener noreferrer`), Escape closes it and returns focus, refusals as plain text with a one-line reason, errors in a visible area.
+- **Safety:** no HTML sinks anywhere in `public/`; every link goes through `safeArxivUrl` (only `https://arxiv.org/abs/…`). Tests run the DOM builders on a fake DOM whose `innerHTML` setter throws: model text with `<img onerror>` or `<script>` stays text. Static scans catch 9 of 10 bypass variants (`el["inner" + "HTML"]` can't be caught by a text scan).
+- `init()` (the browser event wiring) has not run in a real browser yet: the owner's A3.6 checklist in Wave B is its first run.
+
+**A3: test suite** (12 existing test files, `vitest.config.js`).
+- Mapped every PRD Step 3 test item to existing tests and added only the gaps: **36 new tests** (A3's files 247 → 283), each confirmed by mutation testing (it fails when its property is broken). The real-PDF suites now skip with a reason ("skipped without data/pdfs/: npm run data:download").
+- **`vitest.config.js` fix:** `RUN_INTEGRATION=0` or `=false` used to run 4 real-model blocks; now only `1` runs them (coordinator re-checked: `RUN_INTEGRATION=0` skips). `envDir: false` stops Vite reading `.env`.
+- Found the one test that would have made CI red: `evalRun.test.js` "main --dry-run" ran the real golden gate, which reads `data/text/` (not in a clone).
+
+**Coordinator fixes:**
+- **CI blocker:** `ablation.main` takes an injectable `gate` (default the real `goldenGate`); the dry-run test passes a stand-in built from the committed golden file.
+- `HEALTH_CHECK_TIMEOUT_MS` (3000) moved from `app.js` into `config.js` (rule 6), with a smoke assertion.
+- Two comments corrected to match the code: `normalizeText.js` (NFKC turns "´" into a space + combining acute and "″" into "''" before the quote patterns run) and `citations.js` (a range longer than `MAX_RANGE` keeps its two ends, "[1-21]" → [1][21]).
+
+**Wave checks (coordinator):** every changed file belongs to Wave 0 or its own Wave A task (plus the fixes above); `npm run typecheck` exit 0; `npm test` **902 passed, 7 skipped**; `RUN_INTEGRATION=1` ollama + rerank + hybrid + rewrite + api **226/226**; `npm run eval:bm25` hit@1 7/12, hit@5 11/12; `node --check` on every server and page file; `grep -rn innerHTML public/` empty (A3.9). **Fresh copy** (every tracked and new file, no `.env`, `data/pdfs|text`, `.cache`; outbound network blocked with `sandbox-exec`): `npm test` **897 passed, 12 skipped in 1.5 s** (A3.1: ≥ 40 tests, < 30 s, no network), typecheck 0, `eval:validate -- --schema-only` PASS, `eval:bm25` 7/12, 11/12. No Ollama model left loaded.
+
+**Open, optional:** the meta CSP cannot forbid framing; the server could send `frame-ancestors 'none'` (or `X-Frame-Options: DENY`). Not a real risk on a local page (a framed page can't submit without the user typing). `fakeQdrant.js` has no `retrieve`; `api.test.js` adds its own. `judge.test.js` and `rewrite.test.js` load `.env` into the test process without needing it.
+
 ## Not done
 
 - Step 1 closed (2026-12-16): the owner checked 5 random `per_question.jsonl` answers (q007, q015, q022, q024, q030: all correct, citations right), then `1bebd11` was committed, tagged `step-1` and pushed.

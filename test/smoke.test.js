@@ -45,6 +45,32 @@ describe("config", () => {
         expect(typeof t.AutoTokenizer).toBe("function");
     });
 
+    it("has the Step 3 API constants (STEP3_PLAN Wave 0)", () => {
+        // Defaults only when the shell does not override them (HOST, PORT, LOG_LEVEL, LOG_QUESTIONS).
+        if (!process.env.HOST) expect(config.API_HOST).toBe("127.0.0.1"); // local only: no auth, no CORS
+        if (!process.env.PORT) expect(config.API_PORT).toBe(3000);
+        if (!process.env.LOG_LEVEL) expect(config.LOG_LEVEL).toBe("info");
+        if (!process.env.LOG_QUESTIONS) expect(config.LOG_QUESTIONS).toBe(false); // question text stays out of the logs
+        expect(Number.isInteger(config.API_PORT)).toBe(true);
+        expect(config.API_QUESTION_MAX_CHARS).toBe(1000);
+        expect(config.API_BODY_LIMIT_BYTES).toBe(10_240);
+        expect(config.HEALTH_CHECK_TIMEOUT_MS).toBe(3000);
+        expect(config.PUBLIC_DIR.startsWith(config.PROJECT_ROOT)).toBe(true);
+        expect(config.PUBLIC_DIR.endsWith("public")).toBe(true);
+    });
+
+    it("loads the API server libraries", async () => {
+        const fastify = (await import("fastify")).default;
+        const fastifyStatic = (await import("@fastify/static")).default;
+        expect(typeof fastify).toBe("function");
+        expect(typeof fastifyStatic).toBe("function");
+        const app = fastify({logger: false});
+        app.get("/ping", async () => ({ok: true}));
+        const res = await app.inject({method: "GET", url: "/ping"});
+        expect(res.json()).toEqual({ok: true});
+        await app.close();
+    });
+
     it("keeps personal details out of the download User-Agent", () => {
         expect(config.DOWNLOAD_USER_AGENT).not.toMatch(/@|github\.com|ahsan/i);
     });

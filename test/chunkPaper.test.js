@@ -267,6 +267,38 @@ describe("chunkPaper", () => {
     it("returns no chunks for empty text", () => {
         expect(chunkPaper(cleanedFrom([""]))).toEqual([]);
     });
+
+    it("K3: chunks are in document order, never overlap and lose no text (gaps hold only headings and whitespace)", () => {
+        const headings = new Set(["Abstract", "1 Introduction", "2 Method", "2.1 Retriever", "2.2 Reader", "3 Conclusion"]);
+        const {fullText} = cleaned;
+        expect(chunks[0].charStart).toBe(0); // the front-matter line is the first chunk
+        expect(chunks[chunks.length - 1].charEnd).toBe(fullText.length);
+        for (let i = 1; i < chunks.length; i++) {
+            expect(chunks[i].charStart).toBeGreaterThanOrEqual(chunks[i - 1].charEnd);
+            // Between two chunks: newlines, heading lines, or the space dropped at a sentence split.
+            const gap = fullText.slice(chunks[i - 1].charEnd, chunks[i].charStart);
+            const leftover = gap.split("\n").filter((line) => !headings.has(line)).join("");
+            expect(leftover.trim(), `text lost before chunk ${i}`).toBe("");
+        }
+    });
+
+    it("page spans follow the page map: a chunk across a break spans both pages, a break at the next chunk's start does not", () => {
+        const lines = ["1 Introduction", para(900, "A. "), para(900, "B. "), "2 Method", para(900, "C. ")];
+        const fullText = lines.join("\n");
+        const b = fullText.indexOf("B. ");
+        const c = fullText.indexOf("C. ");
+        const spans = (out) => out.map((ch) => [ch.text.slice(0, 2), ch.pageStart, ch.pageEnd]);
+        // Page 2 starts 400 chars into paragraph B; page 3 starts with paragraph C.
+        const across = chunkPaper(cleanedFrom(lines, [0, b + 400, c]));
+        expect(spans(across)).toEqual([["A.", 1, 1], ["B.", 1, 2], ["C.", 3, 3]]);
+        // Page 2 starts exactly where B starts: A stays on page 1.
+        const atBreak = chunkPaper(cleanedFrom(lines, [0, b]));
+        expect(atBreak[0].charEnd).toBe(b - 1); // the newline between A and B is in no chunk
+        expect(spans(atBreak)).toEqual([["A.", 1, 1], ["B.", 2, 2], ["C.", 2, 2]]);
+        // Page 2 starts exactly at A's charEnd (the newline): charEnd is exclusive, so A is still page 1 only.
+        const atEnd = chunkPaper(cleanedFrom(lines, [0, b - 1]));
+        expect(spans(atEnd)).toEqual([["A.", 1, 1], ["B.", 2, 2], ["C.", 2, 2]]);
+    });
 });
 
 // ---------------------------------------------------------------------------------------------------------
@@ -275,7 +307,7 @@ describe("chunkPaper", () => {
 const papers = loadPapers();
 const havePdfs = papers.every((p) => fs.existsSync(pdfPathFor(p, PDF_DIR)));
 
-describe.skipIf(!havePdfs)("real PDFs: all 20 papers", () => {
+describe.skipIf(!havePdfs)("real PDFs: all 20 papers (skipped without data/pdfs/: npm run data:download)", () => {
     it("K2/K3 hold on every chunk and the A1.2 targets are met", async () => {
         const {loadPdf} = await import("../src/ingest/loadPdf.js");
         let total = 0;

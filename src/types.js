@@ -247,6 +247,12 @@ export {};
  */
 
 /**
+ * Which rule made ask() refuse: the retriever thresholds left nothing, the top rerank score was below
+ * RERANK_MIN_SCORE (R3, R4), or the answer model itself answered with REFUSAL_SENTENCE.
+ * @typedef {"thresholds" | "rerank_min_score" | "llm"} RefusalRule
+ */
+
+/**
  * Per-query trace (PRD §10.3). Logged, returned by the API, and saved by the eval.
  * @typedef {object} Trace
  * @property {string} traceId
@@ -254,7 +260,8 @@ export {};
  * @property {string} configHash
  * @property {{ embed: number, retrieve: number, rerank: number, rewrite: number, llm_prefill: number, llm_gen: number, total: number }} timings_ms
  * @property {{ prompt: number, output: number, embed_query: number }} tokens
- * @property {{ candidates: number, final: number, top_scores: number[], refused: boolean, llm_called: boolean, invalid_citations: number }} retrieval
+ * @property {{ candidates: number, final: number, top_scores: number[], refused: boolean, llm_called: boolean, invalid_citations: number, refused_by: RefusalRule | null }} retrieval
+ *   `refused_by`: which rule refused (null when the answer is not a refusal).
  * @property {{ chat: string, embed: string, rerank: string | null }} models
  */
 
@@ -305,4 +312,79 @@ export {};
  * @property {boolean} required
  * @property {number} charStart - Offset into CleanedPaper.fullText.
  * @property {number} charEnd
+ */
+
+// ---------------------------------------------------------------------------------------------------------
+// HTTP API (Step 3, STEP3_PLAN "The API contract"): src/server/ implements it, public/ codes against it
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * POST /api/ask body. `question`: 1 to API_QUESTION_MAX_CHARS characters after trimming. `config`: a
+ * RetrievalConfigId (default RETRIEVAL_CONFIG). Any other field is a 400.
+ * @typedef {object} AskRequest
+ * @property {string} question
+ * @property {RetrievalConfigId} [config]
+ */
+
+/**
+ * POST /api/ask 200 response. No chunk text: the page fetches a passage with GET /api/chunks/:id.
+ * `timings` come from the trace: llm_ms = llm_prefill + llm_gen; total_ms = the whole ask() (model load included).
+ * `usage` is the answer model's tokens (0 when the question was refused before the LLM).
+ * @typedef {object} AskResponse
+ * @property {string} answer - REFUSAL_SENTENCE exactly when refused.
+ * @property {Citation[]} citations - Empty when refused.
+ * @property {boolean} refused
+ * @property {RefusalRule | null} refusedBy
+ * @property {RetrievalConfigId} config
+ * @property {string} configHash
+ * @property {string} traceId
+ * @property {{ embed_ms: number, retrieve_ms: number, rerank_ms: number, rewrite_ms: number, llm_ms: number, total_ms: number }} timings
+ * @property {{ prompt_tokens: number, output_tokens: number }} usage
+ */
+
+/**
+ * GET /api/chunks/:id 200 response: one chunk's payload from the default config's collection.
+ * `absUrl` is built with arxivAbsUrl(paperId), never read from the payload.
+ * @typedef {object} ChunkView
+ * @property {string} chunkId
+ * @property {PaperId} paperId
+ * @property {string} arxivId
+ * @property {string} title
+ * @property {number} year
+ * @property {string} section
+ * @property {number} pageStart
+ * @property {number} pageEnd
+ * @property {string} text
+ * @property {string} absUrl
+ */
+
+/**
+ * GET /api/configs 200 response: the config picker's options.
+ * @typedef {object} ConfigList
+ * @property {RetrievalConfigId} default - RETRIEVAL_CONFIG.
+ * @property {Array<{ id: RetrievalConfigId, description: string }>} configs
+ */
+
+/**
+ * GET /healthz body (200 when every check is "ok" or "not_used", else 503 with the same body).
+ * `reranker`: "not_used" when the default config has no reranker; "missing" when its model files are not on disk.
+ * @typedef {object} HealthStatus
+ * @property {"ok" | "down"} ollama
+ * @property {"ok" | "down"} qdrant
+ * @property {"ok" | "missing" | "not_used"} reranker
+ * @property {string} model - CHAT_MODEL.
+ * @property {string} collection - The default config's collection.
+ * @property {RetrievalConfigId} config - RETRIEVAL_CONFIG.
+ */
+
+/**
+ * @typedef {"BAD_REQUEST" | "PAYLOAD_TOO_LARGE" | "NOT_FOUND" | "OLLAMA_UNAVAILABLE" | "QDRANT_UNAVAILABLE" | "RERANKER_UNAVAILABLE" | "BUSY" | "INTERNAL"} ApiErrorCode
+ * Status codes: BAD_REQUEST 400, NOT_FOUND 404, PAYLOAD_TOO_LARGE 413, INTERNAL 500, the rest 503.
+ * BUSY: the request waited longer than LLM_TIMEOUT_MS behind other questions (one ask runs at a time).
+ */
+
+/**
+ * Every API error body. `message` is safe to show: no keys, credentialed hosts or stack traces.
+ * @typedef {object} ApiError
+ * @property {{ code: ApiErrorCode, message: string }} error
  */
