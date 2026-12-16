@@ -78,15 +78,15 @@ function fakeClock() {
 const densePoint = (chunk, score) => ({id: chunk.chunkId, score, payload: chunk.payload});
 
 describe("resolveConfig / configHash", () => {
-    it("knows R0, R1m and R2", () => {
-        expect(Object.keys(RETRIEVAL_CONFIGS)).toEqual(["R0", "R1m", "R2"]);
+    it("knows R0, R1m and R2 (and, since Step 2, R1q, R2n, R2-t, R3, R4: test/hybrid.test.js)", () => {
+        expect(Object.keys(RETRIEVAL_CONFIGS)).toEqual(["R0", "R1m", "R2", "R1q", "R2n", "R2-t", "R3", "R4"]);
         expect(resolveConfig("R0").retrievers).toEqual(["dense"]);
         expect(resolveConfig("R1m").retrievers).toEqual(["bm25"]);
         expect(resolveConfig("R2")).toMatchObject({retrievers: ["dense", "bm25"], fusion: "rrf", finalTopK: FINAL_TOP_K, evalTopK: EVAL_TOP_K});
     });
 
     it("rejects an unknown config and an unknown override", () => {
-        expect(() => resolveConfig("R9")).toThrow(/Unknown retrieval config "R9". Available in this step: R0, R1m, R2/);
+        expect(() => resolveConfig("R9")).toThrow(/Unknown retrieval config "R9". Available in this step: R0, R1m, R2, R1q, R2n, R2-t, R3, R4\./);
         expect(() => resolveConfig(/** @type {any} */ ({id: "R2", retrievers: ["bm25"]}))).toThrow(/"retrievers" cannot be overridden/);
         expect(() => resolveConfig({id: "R2", finalTopK: 30})).toThrow(/must not exceed evalTopK/);
     });
@@ -99,6 +99,19 @@ describe("resolveConfig / configHash", () => {
         const cfg = resolveConfig({id: "R2", denseScoreThreshold: 0.4});
         expect(cfg.denseScoreThreshold).toBe(0.4);
         expect(resolveConfig(cfg)).toEqual(cfg);
+    });
+
+    it("Step 2 leaves R0, R1m and R2 exactly as in Step 1: same resolved keys, same configHash as the committed baseline", () => {
+        // configHash values recorded in results/2026-12-16-test-19ebdbff/summary.json (and reused by 0R's re-judge).
+        expect(configHash(resolveConfig("R0"))).toBe("62463df905a5");
+        expect(configHash(resolveConfig("R1m"))).toBe("2fd3014d30b4");
+        expect(configHash(resolveConfig("R2"))).toBe("ff9eb449790d");
+        for (const id of ["R0", "R1m", "R2"]) {
+            expect(Object.keys(resolveConfig(id)).sort()).toEqual([
+                "answerPromptVersion", "bm25MinScore", "bm25TopK", "chatModel", "chunker", "collection", "denseScoreThreshold", "denseTopK",
+                "description", "embedDim", "embedModel", "evalTopK", "finalTopK", "fusion", "id", "llmOptions", "retrievers", "rrfK", "think",
+            ]);
+        }
     });
 
     it("hashes stably, and differently when a value changes", () => {

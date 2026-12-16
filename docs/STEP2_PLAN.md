@@ -1,6 +1,6 @@
 # Step 2 plan: tasks you can run in parallel
 
-**Status:** Wave 0 done (2026-12-16; 0R: R2 re-judged at 4096, identical scores). Wave A done (2026-12-16; hybrid collection indexed, 1,091 points, $0). Wave B next.
+**Status:** Wave 0 done (2026-12-16; 0R: R2 re-judged at 4096, identical scores). Wave A done (2026-12-16; hybrid collection indexed, 1,091 points, $0). Wave B done (2026-12-16; 5 new configs, ablation tooling, baseline hashes unchanged). Wave C next.
 
 This splits PRD Step 2 ("retrieval upgrades and ablation table", [PRD.md](PRD.md) §9) into tasks for several Claude Code terminals, in the same way as [STEP1_PLAN.md](STEP1_PLAN.md):
 - Each task has a list of files it **owns**, and only that task edits them.

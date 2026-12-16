@@ -1,6 +1,7 @@
 import {describe, expect, it, vi} from "vitest";
 import {REFUSAL_SENTENCE, RETRIEVAL_CONFIG} from "../src/config.js";
-import {formatResult, parseArgs, run} from "../src/query.js";
+import {RETRIEVAL_CONFIGS} from "../src/pipeline.js";
+import {formatResult, helpText, parseArgs, run, scoreLabel} from "../src/query.js";
 
 /** @type {any} */
 const RESULT = {
@@ -36,6 +37,36 @@ describe("parseArgs", () => {
         expect(() => parseArgs(["q", "--config"])).toThrow(/--config needs a value/);
         expect(() => parseArgs(["q", "--verbose"])).toThrow(/Unknown option "--verbose"/);
     });
+
+    it("accepts every Step 2 config id and refuses an unknown one before asking", () => {
+        for (const id of ["R1q", "R2n", "R2-t", "R3", "R4"]) expect(parseArgs(["q", "--config", id]).config).toBe(id);
+        expect(parseArgs(["q", "--config=R2-t"]).config).toBe("R2-t");
+        expect(() => parseArgs(["q", "--config", "R9"])).toThrow(/Unknown config "R9"\. Available: R0, R1m, R2, R1q, R2n, R2-t, R3, R4\.\nUsage/);
+    });
+});
+
+describe("--help", () => {
+    it("lists every config with its description and exits 0 without asking", async () => {
+        const out = vi.fn();
+        const askFn = vi.fn();
+        expect(await run(["--help"], {askFn: /** @type {any} */ (askFn), out, err: vi.fn()})).toBe(0);
+        expect(await run(["-h"], {askFn: /** @type {any} */ (askFn), out, err: vi.fn()})).toBe(0);
+        expect(askFn).not.toHaveBeenCalled();
+        const text = out.mock.calls[0][0];
+        expect(text).toBe(helpText());
+        expect(text).toContain("--config R0|R1m|R2|R1q|R2n|R2-t|R3|R4");
+        const lines = text.split("\n");
+        for (const id of Object.keys(RETRIEVAL_CONFIGS)) {
+            expect(lines.some((l) => l.startsWith(`  ${id} `) && l.endsWith(`  ${RETRIEVAL_CONFIGS[id].description}`))).toBe(true);
+        }
+    });
+});
+
+describe("scoreLabel", () => {
+    it("names the scale of the trace's top scores per config", () => {
+        expect(["R0", "R1m", "R2", "R1q", "R2n", "R2-t", "R3", "R4"].map(scoreLabel))
+            .toEqual(["cosine", "BM25", "RRF", "BM25, Qdrant sparse", "RRF, Qdrant", "RRF, Qdrant", "rerank logit", "rerank logit"]);
+    });
 });
 
 describe("formatResult", () => {
@@ -51,6 +82,32 @@ describe("formatResult", () => {
     it("marks a refusal", () => {
         const text = formatResult({...RESULT, answer: REFUSAL_SENTENCE, citations: [], refused: true});
         expect(text).toContain("Citations: none (refused)");
+    });
+
+    it("keeps the Step 1 trace lines for R2 (no rewrite/rerank fields, RRF scores)", () => {
+        const text = formatResult(RESULT);
+        expect(text).not.toMatch(/rerank|rewrite/);
+        expect(text).toContain("top scores (RRF): 0.0325, 0.0300");
+    });
+
+    it("R3/R4: shows rewrite and rerank times, the reranker, logit scores and which rule refused", () => {
+        /** @type {any} */
+        const r3 = {
+            ...RESULT, answer: REFUSAL_SENTENCE, citations: [], refused: true,
+            trace: {
+                ...RESULT.trace, config: "R4",
+                timings_ms: {...RESULT.trace.timings_ms, rewrite: 5100, rerank: 1580, llm_prefill: 0, llm_gen: 0},
+                retrieval: {...RESULT.trace.retrieval, top_scores: [-7.61, -9.2], refused: true, llm_called: false, refused_by: "rerank_min_score"},
+                models: {...RESULT.trace.models, rerank: "Xenova/bge-reranker-base:q8"},
+            },
+        };
+        const text = formatResult(r3);
+        expect(text).toMatch(/embed 210 · retrieve 1900 · rewrite 5100 · rerank 1580 · llm_prefill 0 · llm_gen 0 · total 8200/);
+        expect(text).toContain("refused true (rerank_min_score)");
+        expect(text).toContain("top scores (rerank logit): -7.6100, -9.2000");
+        expect(text).toContain("· rerank Xenova/bge-reranker-base:q8");
+        const r3only = formatResult({...r3, trace: {...r3.trace, config: "R3", timings_ms: {...r3.trace.timings_ms, rewrite: 0}}});
+        expect(r3only).toMatch(/retrieve 1900 · rerank 1580 · llm_prefill/);
     });
 });
 

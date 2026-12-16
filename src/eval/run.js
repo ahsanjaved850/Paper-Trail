@@ -1,9 +1,11 @@
-// The eval runner (PRD §8, §14; SYSTEM_DESIGN §7). `npm run eval -- [options]`
+// The eval runner (PRD §8, §14; SYSTEM_DESIGN §7). `npm run eval -- [options]` (`--help` lists the configs)
 //
-//   --config <ids>     R0, R1m, R2, a comma list ("R0,R2") or "all" (default R2)
+//   --config <ids>     a config id (R0, R1m, R2, R1q, R2n, R2-t, R3, R4: whatever pipeline.RETRIEVAL_CONFIGS
+//                      defines), a comma list ("R0,R2") or "all" (default R2)
 //   --split <split>    dev | test (required)
-//   --phase <phase>    retrieve | generate | judge | all | tune. Without --phase: retrieve for every config
-//                      given, then generate and judge for the ★ configs among them (GEN_JUDGE_CONFIGS, PRD §8.2).
+//   --phase <phase>    retrieve | generate | judge | all | tune, or a comma list such as generate,judge.
+//                      Without --phase: retrieve for every config given, then generate and judge for the ★
+//                      configs among them (GEN_JUDGE_CONFIGS: R2 and R3, PRD §8.2).
 //   --run-id <id>      results/<id>/ (default: <date>-<split>-<hash>, the hash of the golden sha256 and every
 //                      config's configHash, so separate phase runs land in the same folder until a value changes)
 //   --dense-threshold <x>, --bm25-min-score <x>   threshold overrides, dev split only (tuning experiments)
@@ -11,18 +13,32 @@
 // Gate: every invocation first runs validateGolden() in full mode with minReviewed GOLDEN_MIN_REVIEWED and
 // refuses to start if it fails, so unapproved or broken questions are never scored.
 //
-// Phases (each can run alone; one LLM in memory at a time):
+// Phases (each can run alone; one model in memory at a time):
 //   retrieve  pipeline.retrieve() per question (dense configs: one cached, ledgered query embedding + a
-//             Qdrant search). Graded relevance and retrieval metrics per answerable question.
-//   generate  the real pipeline.ask() per question, replaying the stored retrieval (a replay Qdrant client
-//             returns the stored dense hits; BM25 is recomputed locally and must give the same ranked list),
-//             so only Ollama is called. Answers cached in .cache/gen.jsonl. The answer model is unloaded at the end.
+//             Qdrant search; R3/R4 also load the local reranker; R4 also asks qwen for rewrites, and qwen
+//             is unloaded after the phase). Graded relevance and retrieval metrics per answerable question.
+//   generate  the real pipeline.ask() per question, replaying the stored retrieval, so only Ollama is called:
+//             ask(question, {config, retrieved}) takes the stored retrieve() result and skips retrieval (B1's
+//             contract; no Qdrant, no embedding, no reranker). Before B1's pipeline is in place, R0/R1m/R2 fall
+//             back to a replay Qdrant client that returns the stored dense hits (BM25 recomputed locally).
+//             Either way the ranked list must equal the stored one. Answers cached in .cache/gen.jsonl. The
+//             answer model is unloaded at the end.
 //   judge     unloads every other model, then judge calls 1 and 2 (B2) on the stored answers, with the exact
 //             context string the generator saw. Cached in .cache/judge.jsonl. The judge is unloaded at the end.
-//   tune      dev only (refuses test): one threshold-free R2 retrieval per dev question and per invented
+//   tune      dev only (refuses test).
+//             --config R2 (default): one threshold-free R2 retrieval per dev question and per invented
 //             off-topic probe, then an exact offline sweep of (BM25_MIN_SCORE, DENSE_SCORE_THRESHOLD):
 //             thresholds only filter a top-20 list, so filtering the raw lists equals re-running retrieval.
 //             Writes results/<date>-dev-tune-<hash>/tuning.{json,md}.
+//             --config R3: one R3 retrieval with RERANK_MIN_SCORE off per dev question and probe, then an
+//             exact offline sweep of RERANK_MIN_SCORE on the reranker's raw logit scale (the rule refuses when
+//             the top rerank score is below it). Writes results/<date>-dev-rerank-tune-<hash>/tuning.{json,md}.
+//
+// Reranker and LLMs never share a process: the reranker holds ~2 GB and has no unload method. A run whose
+// plan has a retrieve (or tune) step for a reranking config (R3, R4) runs its retrieve steps, then stops
+// before the first generate or judge step and prints the one command that runs them in a fresh process
+// (`--phase generate,judge`; replaying needs no reranker). Chosen over a child process because it is simpler
+// and keeps each run's log and exit code in one place.
 //
 // Output: results/<runId>/summary.json and per_question.jsonl (committed: chunk ids, scores, grades,
 // answers and judge JSON, never chunk text or local paths). Phase files live in results/<runId>/tmp/
@@ -59,6 +75,7 @@ import {buildContext} from "../buildContext.js";
 import {getOllamaHost} from "../env.js";
 import {loadPapers, paperId as paperIdOf} from "../ingest/manifest.js";
 import {normalizeText} from "../ingest/normalizeText.js";
+import * as pipelineModule from "../pipeline.js";
 import {RETRIEVAL_CONFIGS, ask, configHash, resolveConfig, retrieve} from "../pipeline.js";
 import {loadPaperChunks} from "../prepareChunks.js";
 import {getEmbeddingProvider} from "../providers/embedding/index.js";
@@ -80,9 +97,15 @@ import {corpusPaperIds, loadPaperTexts, validateGolden} from "./validateGolden.j
 /** @typedef {import("../pipeline.js").ResolvedConfig} ResolvedConfig */
 /** @typedef {import("../retrieval/bm25Memory.js").BM25Index} BM25Index */
 
-/** Configs that get generation and judge metrics in Step 1 (PRD §8.2 ★). Others need an explicit --phase. */
-export const GEN_JUDGE_CONFIGS = Object.freeze(["R2"]);
+/** Configs that get generation and judge metrics (PRD §8.2 ★: R2 in Step 1, R3 in Step 2). Others need an explicit --phase. */
+export const GEN_JUDGE_CONFIGS = Object.freeze(["R2", "R3"]);
 export const PHASES = Object.freeze(["retrieve", "generate", "judge"]);
+/** Phases that load an Ollama model (never in a process that holds the reranker). */
+const LLM_PHASES = Object.freeze(["generate", "judge"]);
+/** Step 2 config ids (STEP2_PLAN B1), named in --help even before pipeline.js defines them. */
+export const STEP2_CONFIG_IDS = Object.freeze(["R1q", "R2n", "R2-t", "R3", "R4"]);
+/** Configs that only filter on the retrievers' own thresholds: the old replay-Qdrant generate path covers them. */
+const LEGACY_REPLAY_CONFIGS = Object.freeze(["R0", "R1m", "R2"]);
 export const SUMMARY_SCHEMA = "papertrail.eval.summary/v1";
 /** Seconds between memory-pressure samples during the generate and judge phases. */
 const MEMORY_SAMPLE_MS = 5000;
@@ -108,6 +131,12 @@ export const TUNE_GRID = Object.freeze({
     bm25: Object.freeze([0, 5.5, 7, 8, 9, 10, 10.5, 11, 11.5, 12, 13, 14, 16]),
     dense: Object.freeze([0, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5]),
 });
+/**
+ * RERANK_MIN_SCORE grid for the R3 tune phase, on the reranker's raw logit scale (A2: a relevant passage
+ * scored +8.71, sourdough −7.61, an unrelated eval passage −10.16). The sweep adds the suggested midpoint
+ * and the --candidate-rerank value to it.
+ */
+export const RERANK_TUNE_GRID = Object.freeze([-10, -8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4]);
 /** Metrics the tune phase compares against the threshold-free baseline. */
 const TUNE_METRICS = Object.freeze(["hit@1", "hit@5", "evidence_recall@5", "evidence_recall@20", "mrr@10", "ndcg@10"]);
 
@@ -121,12 +150,12 @@ function sha256(data) {
 }
 
 /** Project-relative path with forward slashes (results files never hold absolute local paths). */
-function rel(p) {
+export function rel(p) {
     return path.relative(PROJECT_ROOT, p).split(path.sep).join("/");
 }
 
 /** Local calendar date, YYYY-MM-DD. */
-function localDate(d = new Date()) {
+export function localDate(d = new Date()) {
     const pad = (n) => String(n).padStart(2, "0");
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
@@ -153,25 +182,25 @@ function mean(xs) {
 }
 
 /** @param {string} file @param {unknown[]} records */
-function writeJsonl(file, records) {
+export function writeJsonl(file, records) {
     fs.mkdirSync(path.dirname(file), {recursive: true});
     fs.writeFileSync(file, records.map((r) => JSON.stringify(r)).join("\n") + (records.length ? "\n" : ""));
 }
 
 /** @param {string} file @returns {any[]} */
-function readJsonlFile(file) {
+export function readJsonlFile(file) {
     if (!fs.existsSync(file)) return [];
     return fs.readFileSync(file, "utf8").split("\n").filter((l) => l.trim() !== "").map((l) => JSON.parse(l));
 }
 
 /** @param {string} file @param {unknown} value */
-function writeJson(file, value) {
+export function writeJson(file, value) {
     fs.mkdirSync(path.dirname(file), {recursive: true});
     fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n");
 }
 
 /** @param {string} file */
-function readJson(file) {
+export function readJson(file) {
     return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
 }
 
@@ -179,6 +208,54 @@ function readJson(file) {
 function isFatalLLMError(err) {
     const msg = err instanceof Error ? err.message : String(err);
     return msg.startsWith("Ollama not reachable at") || msg.includes("is not pulled on the Ollama server");
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// What a config needs (B1's ResolvedConfig fields; R0/R1m/R2 have none of them)
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * True when the config's retrieval loads the cross-encoder (R3, R4). The id check covers a config object
+ * from before B1 added `reranker`.
+ * @param {any} cfg
+ */
+export function usesReranker(cfg) {
+    return Boolean(cfg?.reranker) || cfg?.id === "R3" || cfg?.id === "R4";
+}
+
+/** True when the config's retrieval asks the answer model for query rewrites (R4). @param {any} cfg */
+export function usesRewriter(cfg) {
+    return typeof cfg?.multiQueryN === "number" && cfg.multiQueryN > 0;
+}
+
+/**
+ * Retrieval latency of one question: query embedding + search + rerank + rewrite (B1 keeps them separate;
+ * `retrieve` excludes rerank and rewrite). Step 1 records have only embed and retrieve.
+ * @param {Record<string, number> | undefined} t
+ */
+export function retrievalLatencyMs(t) {
+    if (!t) return null;
+    return (t.embed ?? 0) + (t.retrieve ?? 0) + (t.rerank ?? 0) + (t.rewrite ?? 0);
+}
+
+/**
+ * Why the pipeline refuses before the LLM: B1's `refusedBy` ("thresholds" | "rerank_min_score") or, for a
+ * Step 1 retrieve() result without it, "thresholds" when the ranked list is empty.
+ * @param {{ refusedBy?: string | null, ranked: unknown[] }} r
+ * @returns {string | null}
+ */
+export function refusedByOf(r) {
+    if (r.refusedBy !== undefined) return r.refusedBy ?? null;
+    return r.ranked.length === 0 ? "thresholds" : null;
+}
+
+/**
+ * Does this pipeline.js accept a stored retrieve() result in ask() (B1's contract)? B1 exports
+ * `retrievalRefusal` with it. Before that, only R0/R1m/R2 can be replayed (through a replay Qdrant client).
+ * @param {object} [mod]
+ */
+export function pipelineSupportsRetrieved(mod = pipelineModule) {
+    return typeof (/** @type {any} */ (mod)).retrievalRefusal === "function";
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -485,8 +562,11 @@ export function cachedLLM(provider, {cache, digest, promptVersion, model, option
 // Phase: retrieve
 // ---------------------------------------------------------------------------------------------------------
 
-/** Compact ranked entry for results files: ids, scores and grades, no chunk text. */
-function compactRanked(ranked, spans) {
+/**
+ * Compact ranked entry for results files: ids, scores and grades, no chunk text. `source`, `fusedScore`
+ * and `rerankScore` are kept so the generate phase can rebuild the exact retrieve() result.
+ */
+export function compactRanked(ranked, spans) {
     return ranked.map((r, i) => ({
         rank: i + 1,
         chunkId: r.chunkId,
@@ -495,6 +575,9 @@ function compactRanked(ranked, spans) {
         pageStart: r.payload?.pageStart,
         pageEnd: r.payload?.pageEnd,
         score: r.score,
+        ...(r.source ? {source: r.source} : {}),
+        ...(typeof r.fusedScore === "number" ? {fusedScore: r.fusedScore} : {}),
+        ...(typeof r.rerankScore === "number" ? {rerankScore: r.rerankScore} : {}),
         g: spans.length ? contextGrades([r], spans)[0] : 0,
     }));
 }
@@ -502,7 +585,7 @@ function compactRanked(ranked, spans) {
 /**
  * Swap each result's payload for the local chunk's (the offsets the evidence was resolved against) and
  * check that a Qdrant payload agrees with it. A dense hit whose id or offsets are unknown locally means the
- * collection is stale: re-run `npm run index`.
+ * collection is stale: re-run `npm run index`. An item that carries no payload at all just gets the local one.
  * @param {RankedResult[] | null} list
  * @param {Map<string, any>} chunkMap
  * @returns {RankedResult[] | null}
@@ -512,7 +595,8 @@ export function toLocalPayloads(list, chunkMap) {
     return list.map((r) => {
         const local = chunkMap.get(r.chunkId);
         if (!local) throw new Error(`chunk ${r.chunkId} (from ${r.source ?? "retrieval"}) is not in the local chunk list: the Qdrant collection is stale, re-run npm run index`);
-        const p = /** @type {any} */ (r.payload ?? {});
+        if (r.payload === undefined || r.payload === null) return {...r, payload: local};
+        const p = /** @type {any} */ (r.payload);
         if (p.paperId !== local.paperId || p.charStart !== local.charStart || p.charEnd !== local.charEnd || p.text !== local.text) {
             throw new Error(`chunk ${r.chunkId}: the Qdrant payload differs from the local chunk (paperId/offsets/text): the collection is stale, re-run npm run index`);
         }
@@ -520,9 +604,31 @@ export function toLocalPayloads(list, chunkMap) {
     });
 }
 
-/** @param {RankedResult[] | null} list */
+/** @param {RankedResult[] | null | undefined} list */
 function compactList(list) {
     return list ? list.map((r) => ({chunkId: r.chunkId, score: r.score})) : null;
+}
+
+/** The retriever lists a retrieve() result carries: dense and bm25 (Step 1), sparse and fused (B1). */
+const LIST_KEYS = Object.freeze(["dense", "bm25", "sparse", "fused"]);
+
+/**
+ * Every list of a retrieve() result with local payloads, keeping Step 1's {dense, bm25} keys for old results.
+ * @param {Record<string, RankedResult[] | null> | undefined} lists
+ * @param {Map<string, any>} chunkMap
+ */
+function localLists(lists, chunkMap) {
+    const out = {};
+    for (const key of LIST_KEYS) {
+        if (lists && Object.hasOwn(lists, key)) out[key] = toLocalPayloads(lists[key], chunkMap);
+        else if (key === "dense" || key === "bm25") out[key] = null;
+    }
+    return out;
+}
+
+/** @param {Record<string, RankedResult[] | null>} lists */
+function compactLists(lists) {
+    return Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, compactList(v)]));
 }
 
 /**
@@ -543,14 +649,20 @@ function ledgerDelta(before) {
  * @param {Corpus} args.corpus
  * @param {Map<string, ResolvedEvidence[]>} args.evidence
  * @param {string | null} [args.goldenSha] - Recorded in the meta, so stale phase files are never mixed in.
+ * @param {object} [args.deps] - Extra pipeline deps (tests: embedder, qdrant, reranker, rewriter). Default: the real ones.
+ * @param {typeof retrieve} [args.retrieveFn] - Default pipeline.retrieve (tests inject a fake).
  * @param {(msg: string) => void} [args.log]
+ *
+ * A question refused by the rerank rule (refusedBy "rerank_min_score") is scored on an empty list, as a
+ * threshold refusal is in Step 1: the LLM sees nothing, so the answerable-recall loss shows in the metrics.
+ * Its full ranked list is still stored.
  */
-export async function runRetrievePhase({cfg, items, corpus, evidence, goldenSha = null, log = console.log}) {
+export async function runRetrievePhase({cfg, items, corpus, evidence, goldenSha = null, deps = {}, retrieveFn = retrieve, log = console.log}) {
     const usesDense = cfg.retrievers.includes("dense");
-    const embed = {new_tokens: 0, cached_tokens: 0, ledger: null};
+    const embed = {new_tokens: 0, cached_tokens: 0, ledger: null, note: usesRewriter(cfg) ? "new/cached counts cover the original questions only; the ledger delta includes the rewrites" : undefined};
     let ledgerBefore = 0;
     if (usesDense) {
-        const embedder = getEmbeddingProvider();
+        const embedder = /** @type {any} */ (deps).embedder ?? getEmbeddingProvider();
         const questions = items.map((i) => i.question.trim());
         const missing = new Set(embedder.uncached(questions));
         for (const q of questions) {
@@ -565,23 +677,28 @@ export async function runRetrievePhase({cfg, items, corpus, evidence, goldenSha 
     for (const item of items) {
         const spans = evidence.get(item.id) ?? [];
         try {
-            const raw = await retrieve(item.question, cfg, {bm25Index: corpus.bm25Index});
-            const r = {...raw, ranked: toLocalPayloads(raw.ranked, corpus.chunkMap), lists: {dense: toLocalPayloads(raw.lists.dense, corpus.chunkMap), bm25: raw.lists.bm25}};
+            // any: B1's result adds queries, rewrite and refusedBy to Step 1's RetrieveResult.
+            const raw = /** @type {any} */ (await retrieveFn(item.question, cfg, {bm25Index: corpus.bm25Index, ...deps}));
+            const ranked = toLocalPayloads(raw.ranked, corpus.chunkMap);
+            const refusedBy = refusedByOf(raw);
             const rec = {
                 id: item.id,
                 status: "ok",
-                configHash: r.configHash,
-                ranked: compactRanked(r.ranked, spans),
-                lists: {dense: compactList(r.lists.dense), bm25: compactList(r.lists.bm25)},
-                candidates: r.candidates,
-                refused_before_llm: r.ranked.length === 0,
-                timings_ms: r.timings_ms,
-                tokens: r.tokens,
+                configHash: raw.configHash,
+                ranked: compactRanked(ranked, spans),
+                lists: compactLists(localLists(raw.lists, corpus.chunkMap)),
+                candidates: raw.candidates,
+                refused_before_llm: refusedBy !== null,
+                refused_by: refusedBy,
+                timings_ms: raw.timings_ms,
+                tokens: raw.tokens,
+                ...(Array.isArray(raw.queries) && raw.queries.length > 1 ? {queries: raw.queries} : {}),
+                ...(raw.rewrite ? {rewrite: raw.rewrite} : {}),
                 metrics: null,
                 relevant_in_collection: null,
             };
             if (item.answerable) {
-                const scored = scoreQuestion({ranked: r.ranked, spans, collection: corpus.payloads});
+                const scored = scoreQuestion({ranked: refusedBy ? [] : ranked, spans, collection: corpus.payloads});
                 rec.metrics = scored.metrics;
                 rec.relevant_in_collection = scored.relevantInCollection;
             }
@@ -596,7 +713,8 @@ export async function runRetrievePhase({cfg, items, corpus, evidence, goldenSha 
     if (failed === records.length && records.length > 0) {
         throw new Error(`${cfg.id}: retrieval failed for every question (first error: ${records[0].error})`);
     }
-    return {records, meta: {phase: "retrieve", config: cfg, configHash: records.find((r) => r.configHash)?.configHash, golden_sha256: goldenSha, started_at: started, finished_at: new Date().toISOString(), failed, embed}};
+    const splits = [...new Set(items.map((i) => i.split))];
+    return {records, meta: {phase: "retrieve", config: cfg, configHash: records.find((r) => r.configHash)?.configHash, golden_sha256: goldenSha, split: splits.length === 1 ? splits[0] : splits.join(","), n_questions: items.length, started_at: started, finished_at: new Date().toISOString(), failed, embed}};
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -637,6 +755,49 @@ function replayEmbedder(tokens) {
 }
 
 /**
+ * Rebuild the retrieve() result of one question from its retrieve phase record, with local payloads, in
+ * the shape B1's ask(question, {config, retrieved}) takes. No chunk text is read from the phase file.
+ * @param {any} stored - One retrieve phase record (status "ok").
+ * @param {ResolvedConfig} cfg
+ * @param {Map<string, any>} chunkMap
+ * @param {string} question
+ */
+export function replayRetrieved(stored, cfg, chunkMap, question) {
+    const payloadOf = (chunkId) => {
+        const payload = chunkMap.get(chunkId);
+        if (!payload) throw new Error(`replay: chunk ${chunkId} from the retrieve phase is not in the current chunk list (re-run --phase retrieve)`);
+        return payload;
+    };
+    // Step 1 records carry no source: R0 dense, R1m bm25, R2 rrf.
+    const fallbackSource = cfg.fusion ? "rrf" : cfg.retrievers[0];
+    const ranked = (stored.ranked ?? []).map((r) => ({
+        chunkId: r.chunkId,
+        payload: payloadOf(r.chunkId),
+        score: r.score,
+        source: r.source ?? fallbackSource,
+        ...(typeof r.fusedScore === "number" ? {fusedScore: r.fusedScore} : {}),
+        ...(typeof r.rerankScore === "number" ? {rerankScore: r.rerankScore} : {}),
+    }));
+    const lists = {};
+    for (const key of LIST_KEYS) {
+        const list = stored.lists?.[key];
+        lists[key] = Array.isArray(list) ? list.map((r) => ({chunkId: r.chunkId, payload: payloadOf(r.chunkId), score: r.score, source: key === "fused" ? "rrf" : key})) : null;
+    }
+    return {
+        config: cfg,
+        configHash: stored.configHash,
+        ranked,
+        lists,
+        candidates: stored.candidates ?? ranked.length,
+        timings_ms: {embed: 0, retrieve: 0, rerank: 0, rewrite: 0, ...(stored.timings_ms ?? {})},
+        tokens: stored.tokens ?? {embed_query: 0},
+        queries: stored.queries ?? [question],
+        rewrite: stored.rewrite ?? null,
+        refusedBy: stored.refused_by !== undefined ? stored.refused_by : (stored.refused_before_llm ? "thresholds" : null),
+    };
+}
+
+/**
  * @param {object} args
  * @param {ResolvedConfig} args.cfg
  * @param {GoldenItem[]} args.items
@@ -647,9 +808,15 @@ function replayEmbedder(tokens) {
  * @param {string} args.memoryFile
  * @param {LLMProvider} [args.provider] - Default: an Ollama provider for cfg.chatModel (tests inject a fake).
  * @param {import("../cache.js").JsonlCache} [args.cache] - Default: .cache/gen.jsonl.
+ * @param {{ ask: Function, supportsRetrieved: boolean }} [args.pipeline] - Default: pipeline.ask, and whether
+ *   it takes a stored retrieve() result (B1). Tests inject a fake.
  * @param {(msg: string) => void} [args.log]
  */
-export async function runGeneratePhase({cfg, items, retrieved, corpus, evidence, api, memoryFile, provider, cache = openCache("gen"), log = console.log}) {
+export async function runGeneratePhase({cfg, items, retrieved, corpus, evidence, api, memoryFile, provider, cache = openCache("gen"), pipeline = {ask, supportsRetrieved: pipelineSupportsRetrieved()}, log = console.log}) {
+    const mode = pipeline.supportsRetrieved ? "contract" : LEGACY_REPLAY_CONFIGS.includes(cfg.id) ? "replay_qdrant" : null;
+    if (!mode) {
+        throw new Error(`generate ${cfg.id}: replaying needs pipeline ask(question, {config, retrieved}) (STEP2_PLAN B1), which this pipeline.js does not have yet; without it only ${LEGACY_REPLAY_CONFIGS.join(", ")} can be replayed.`);
+    }
     const byId = new Map(retrieved.map((r) => [r.id, r]));
     const real = provider ?? createLLMProvider({model: cfg.chatModel, options: cfg.llmOptions});
     await real.health();
@@ -668,12 +835,15 @@ export async function runGeneratePhase({cfg, items, retrieved, corpus, evidence,
                 continue;
             }
             try {
-                const res = await ask(item.question, cfg, {
-                    llm,
-                    embedder: replayEmbedder(stored.tokens?.embed_query ?? 0),
-                    qdrant: /** @type {any} */ (replayQdrant(stored.lists.dense, corpus.chunkMap)),
-                    bm25Index: corpus.bm25Index,
-                });
+                // any: B1's trace adds retrieval.refused_by; its ask() takes {config, retrieved} as config.
+                const res = /** @type {any} */ (mode === "contract"
+                    ? await pipeline.ask(item.question, {config: cfg, retrieved: replayRetrieved(stored, cfg, corpus.chunkMap, item.question)}, {llm})
+                    : await pipeline.ask(item.question, cfg, {
+                        llm,
+                        embedder: replayEmbedder(stored.tokens?.embed_query ?? 0),
+                        qdrant: /** @type {any} */ (replayQdrant(stored.lists.dense, corpus.chunkMap)),
+                        bm25Index: corpus.bm25Index,
+                    }));
                 const replayIds = res.ranked.map((r) => r.chunkId);
                 const storedIds = stored.ranked.map((r) => r.chunkId);
                 if (replayIds.join() !== storedIds.join()) throw new Error("replay mismatch: the ranked list differs from the retrieve phase");
@@ -698,21 +868,27 @@ export async function runGeneratePhase({cfg, items, retrieved, corpus, evidence,
                     llm_called: res.trace.retrieval.llm_called,
                     citations: res.citations.map((c) => ({n: c.n, chunkId: c.chunkId, paperId: c.paperId, section: c.section, pageStart: c.pageStart, pageEnd: c.pageEnd})),
                     invalid_citations: res.trace.retrieval.invalid_citations,
-                    context: top.map((c, n) => ({n: n + 1, chunkId: c.chunkId, g: grades[n] ?? null})),
+                    // Only what the LLM saw: a refusal before the LLM (thresholds or, for R3/R4, the rerank
+                    // rule, where ranked stays full) has no context.
+                    context: res.trace.retrieval.llm_called ? top.map((c, n) => ({n: n + 1, chunkId: c.chunkId, g: grades[n] ?? null})) : [],
                     context_sha256: res.trace.retrieval.llm_called ? sha256(buildContext(top)) : null,
                     checks: checkGeneration({id: item.id, ...genRecord}),
                     gen_record: genRecord,
                     tokens: {prompt: res.trace.tokens.prompt, output: res.trace.tokens.output},
+                    refused_by: res.trace.retrieval.refused_by ?? (res.trace.retrieval.llm_called ? (res.refused ? "llm" : null) : "thresholds"),
                     timings_ms: {
                         embed: stored.timings_ms.embed,
                         retrieve: stored.timings_ms.retrieve,
+                        rerank: stored.timings_ms.rerank ?? 0,
+                        rewrite: stored.timings_ms.rewrite ?? 0,
                         llm_load: last?.timings?.loadMs ?? 0,
                         llm_prefill: res.trace.timings_ms.llm_prefill,
                         llm_gen: res.trace.timings_ms.llm_gen,
-                        e2e: Math.round(stored.timings_ms.embed + stored.timings_ms.retrieve + llmMs),
+                        e2e: Math.round(retrievalLatencyMs(stored.timings_ms) + llmMs),
                     },
                     cached: last ? Boolean(last.cached) : null,
                     model: res.trace.models.chat,
+                    rerank_model: res.trace.models.rerank ?? null,
                 });
                 log(`  ${cfg.id} ${item.id} [${i + 1}/${items.length}] ${res.refused ? "refused" : "answered"}${res.trace.retrieval.llm_called ? "" : " (no LLM call)"}${last?.cached ? " (cached)" : ""}`);
             } catch (err) {
@@ -728,7 +904,7 @@ export async function runGeneratePhase({cfg, items, retrieved, corpus, evidence,
     }
     return {
         records,
-        meta: {phase: "generate", configHash: retrieved.find((r) => r.configHash)?.configHash, model: cfg.chatModel, digest, started_at: started, finished_at: new Date().toISOString(), failed: records.filter((r) => r.status !== "ok").length, cache: llm.stats, unloaded_before: unloadedBefore, unloaded_after: true, memory},
+        meta: {phase: "generate", configHash: retrieved.find((r) => r.configHash)?.configHash, model: cfg.chatModel, digest, replay: mode, started_at: started, finished_at: new Date().toISOString(), failed: records.filter((r) => r.status !== "ok").length, cache: llm.stats, unloaded_before: unloadedBefore, unloaded_after: true, memory},
     };
 }
 
@@ -805,6 +981,39 @@ export async function runJudgePhase({cfg, items, generated, corpus, api, memoryF
 // ---------------------------------------------------------------------------------------------------------
 
 /**
+ * The retrieval block of one config's summary, from its retrieve phase records (summary.json and the
+ * ablation table share it).
+ * @param {GoldenItem[]} items - The split's questions.
+ * @param {Map<string, any>} ret - id -> retrieve phase record.
+ * @param {any} rMeta - The retrieve phase meta.
+ */
+export function summarizeRetrievePhase(items, ret, rMeta) {
+    const retOk = items.map((i) => ({item: i, r: ret.get(i.id)})).filter(({r}) => r?.status === "ok");
+    const retrieval = summarizeRetrieval(retOk.filter(({item}) => item.answerable).map(({item, r}) => ({type: item.type, answerable: true, metrics: r.metrics})));
+    const latency = retOk.map(({r}) => retrievalLatencyMs(r.timings_ms));
+    const stageMs = (key) => {
+        const xs = retOk.map(({r}) => r.timings_ms?.[key]).filter((x) => typeof x === "number" && x > 0);
+        return xs.length ? {p50: percentile(xs, 50), p95: percentile(xs, 95), n: xs.length} : null;
+    };
+    const refusedBy = (rule) => retOk.filter(({r}) => (r.refused_by !== undefined ? r.refused_by : (r.refused_before_llm ? "thresholds" : null)) === rule).length;
+    return {
+        ...retrieval,
+        n_errors: items.length - retOk.length,
+        refused_before_llm: {
+            answerable: retOk.filter(({item, r}) => item.answerable && r.refused_before_llm).length,
+            unanswerable: retOk.filter(({item, r}) => !item.answerable && r.refused_before_llm).length,
+            unanswerable_total: retOk.filter(({item}) => !item.answerable).length,
+            by_rule: {thresholds: refusedBy("thresholds"), rerank_min_score: refusedBy("rerank_min_score")},
+        },
+        latency_ms: {p50: percentile(latency, 50), p95: percentile(latency, 95), note: "query embedding (cached after the first run) + search + rerank + rewrite; BM25 index build and reranker model load excluded"},
+        rerank_ms: stageMs("rerank"),
+        rewrite_ms: stageMs("rewrite"),
+        embed: rMeta.embed,
+        ran_at: rMeta.finished_at,
+    };
+}
+
+/**
  * Rebuild summary.json and per_question.jsonl from every phase file in the run folder.
  * @param {object} args
  * @param {string} args.runId
@@ -830,24 +1039,10 @@ export function buildSummary({runId, paths, split, items, golden, corpus, env}) 
         const jMeta = readJson(paths.phaseMeta("judge", id));
         const jud = new Map(jMeta && gen.size && jMeta.generate_finished_at === gMeta?.finished_at && jMeta.golden_sha256 === golden.sha256 ? readJsonlFile(paths.phaseFile("judge", id)).map((r) => [r.id, r]) : []);
 
-        const retOk = items.map((i) => ({item: i, r: ret.get(i.id)})).filter(({r}) => r?.status === "ok");
-        const retrieval = summarizeRetrieval(retOk.filter(({item}) => item.answerable).map(({item, r}) => ({type: item.type, answerable: true, metrics: r.metrics})));
-        const latency = retOk.map(({r}) => r.timings_ms.embed + r.timings_ms.retrieve);
         const cfgSummary = {
             config: rMeta.config,
             config_hash: rMeta.configHash,
-            retrieval: {
-                ...retrieval,
-                n_errors: items.length - retOk.length,
-                refused_before_llm: {
-                    answerable: retOk.filter(({item, r}) => item.answerable && r.refused_before_llm).length,
-                    unanswerable: retOk.filter(({item, r}) => !item.answerable && r.refused_before_llm).length,
-                    unanswerable_total: retOk.filter(({item}) => !item.answerable).length,
-                },
-                latency_ms: {p50: percentile(latency, 50), p95: percentile(latency, 95), note: "query embedding (cached after the first run) + search; BM25 index build excluded"},
-                embed: rMeta.embed,
-                ran_at: rMeta.finished_at,
-            },
+            retrieval: summarizeRetrievePhase(items, ret, rMeta),
             generation: null,
             judge: null,
         };
@@ -867,6 +1062,7 @@ export function buildSummary({runId, paths, split, items, golden, corpus, env}) 
                 output_tokens_mean: mean(called.map(({g}) => g.tokens.output)),
                 model: gMeta.model,
                 digest: gMeta.digest,
+                replay: gMeta.replay ?? "replay_qdrant",
                 cache: gMeta.cache,
                 memory: gMeta.memory,
                 ran_at: gMeta.finished_at,
@@ -936,6 +1132,10 @@ export function buildSummary({runId, paths, split, items, golden, corpus, env}) 
             judge_digest: Object.values(configs).find((c) => c.judge)?.judge?.digest ?? null,
             embed: EMBEDDING_MODEL,
             embed_dim: EMBEDDING_DIM,
+            rerank: (() => {
+                const r = Object.values(configs).map((c) => c.config?.reranker).find(Boolean);
+                return r ? `${r.model}:${r.dtype}` : null;
+            })(),
         },
         prompts: {answer: ANSWER_PROMPT_VERSION, judge: JUDGE_PROMPT_VERSION, refusal_sentence: REFUSAL_SENTENCE},
         chunker: CHUNKER,
@@ -1126,16 +1326,259 @@ export async function runTune({golden, items, corpus, evidence, candidate, log =
 }
 
 // ---------------------------------------------------------------------------------------------------------
+// Phase: tune --config R3 (RERANK_MIN_SCORE, dev only)
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * The score the rerank refusal rule looks at: the top item's rerankScore (raw logit), or null.
+ * @param {RankedResult[]} ranked - Reranked, best first.
+ */
+export function topRerankScore(ranked) {
+    const top = ranked[0];
+    return top && typeof top.rerankScore === "number" ? top.rerankScore : null;
+}
+
+/**
+ * B1's refusal rule applied offline: "thresholds" for an empty list, "rerank_min_score" when the top
+ * rerank score is below minScore, else null. minScore null = no rerank threshold.
+ * @param {RankedResult[]} ranked
+ * @param {number | null} minScore
+ * @returns {"thresholds" | "rerank_min_score" | null}
+ */
+export function rerankRefusal(ranked, minScore) {
+    if (ranked.length === 0) return "thresholds";
+    if (minScore === null || minScore === undefined) return null;
+    const top = topRerankScore(ranked);
+    return top !== null && top < minScore ? "rerank_min_score" : null;
+}
+
+/**
+ * Exact RERANK_MIN_SCORE sweep on stored reranked lists (rerank threshold off). The rule only decides
+ * whether a question is refused, so applying it offline equals re-running retrieval; a refused answerable
+ * question scores as an empty list (the LLM sees nothing).
+ * @param {object} args
+ * @param {{ id: string, answerable: boolean, kind: string, ranked: RankedResult[] }[]} args.rows - kind: answerable | unanswerable | probe | hard_probe.
+ * @param {Map<string, ResolvedEvidence[]>} args.evidence
+ * @param {any[]} args.collection
+ * @param {readonly number[]} [args.grid]
+ * @param {number[]} [args.extra] - Values added to the grid (e.g. the --candidate-rerank value).
+ */
+export function sweepRerankThresholds({rows, evidence, collection, grid = RERANK_TUNE_GRID, extra = []}) {
+    const score = (ranked, id) => scoreQuestion({ranked, spans: evidence.get(id) ?? [], collection}).metrics;
+    const evaluate = (t) => {
+        const per = rows.map((r) => ({r, refused: rerankRefusal(r.ranked, t)}));
+        const ms = per.filter(({r}) => r.answerable).map(({r, refused}) => score(refused ? [] : r.ranked, r.id));
+        const refusedOf = (kind) => per.filter(({r, refused}) => r.kind === kind && refused !== null).map(({r}) => r.id);
+        return {
+            rerank_min_score: t,
+            metrics: Object.fromEntries(TUNE_METRICS.map((k) => [k, mean(ms.map((m) => m[k]))])),
+            refused_before_llm: {answerable_dev: refusedOf("answerable"), unanswerable_dev: refusedOf("unanswerable"), probes: refusedOf("probe"), hard_probes: refusedOf("hard_probe")},
+        };
+    };
+    const baseline = evaluate(null);
+
+    const top = (r) => topRerankScore(r.ranked);
+    const goldScores = (r) => r.ranked.filter((x) => typeof x.rerankScore === "number" && contextGrades([x], evidence.get(r.id) ?? [])[0] > 0).map((x) => x.rerankScore);
+    const answerable = rows.filter((r) => r.answerable);
+    const byId = (list, f) => Object.fromEntries(list.map((r) => [r.id, f(r)]));
+    const gaps = {
+        top_per_answerable: byId(answerable, top),
+        best_gold_per_answerable: byId(answerable, (r) => (goldScores(r).length ? Math.max(...goldScores(r)) : null)),
+        top_per_probe: byId(rows.filter((r) => r.kind.endsWith("probe")), top),
+        top_per_unanswerable_dev: byId(rows.filter((r) => r.kind === "unanswerable"), top),
+    };
+    const nums = (o) => Object.values(o).filter((x) => typeof x === "number");
+    const minOrNull = (xs) => (xs.length ? Math.min(...xs) : null);
+    const maxOrNull = (xs) => (xs.length ? Math.max(...xs) : null);
+    const easyProbeTops = rows.filter((r) => r.kind === "probe").map(top).filter((x) => typeof x === "number");
+    const separation = {
+        lowest_best_gold: minOrNull(nums(gaps.best_gold_per_answerable)),
+        lowest_answerable_top: minOrNull(nums(gaps.top_per_answerable)),
+        highest_probe_top: maxOrNull(easyProbeTops),
+        separable: false,
+    };
+    separation.separable = separation.lowest_answerable_top !== null && separation.highest_probe_top !== null && separation.highest_probe_top < separation.lowest_answerable_top;
+    // Midpoint of the gap the rule acts on (top scores), rounded to 0.01; null when the scores overlap.
+    const suggested = separation.separable ? Math.round(((separation.highest_probe_top + separation.lowest_answerable_top) / 2) * 100) / 100 : null;
+
+    const values = [...new Set([...grid, ...(suggested === null ? [] : [suggested]), ...extra.filter((x) => typeof x === "number" && Number.isFinite(x))])].sort((a, b) => a - b);
+    const out = values.map((t) => {
+        const row = evaluate(t);
+        row.lost = TUNE_METRICS.filter((k) => row.metrics[k] < baseline.metrics[k] - 1e-12).map((k) => ({metric: k, baseline: baseline.metrics[k], value: row.metrics[k]}));
+        row.loses_dev_metric = row.lost.length > 0;
+        return row;
+    });
+    return {baseline, grid: out, gaps, separation, suggested};
+}
+
+/** Markdown for the rerank tuning.md. */
+function renderRerankTuning(t) {
+    const f = (x, d = 3) => (x === null || x === undefined || !Number.isFinite(x) ? "n/a" : Number(x).toFixed(d));
+    const easy = t.probes.filter((p) => !p.hard);
+    const hardIds = new Set(t.probes.filter((p) => p.hard).map((p) => p.id));
+    const s = t.separation;
+    const lines = [];
+    lines.push(`# RERANK_MIN_SCORE tuning on the dev split: ${t.run_id}`, "");
+    lines.push(`Generated by \`npm run eval -- --phase tune --split dev --config ${t.config.id}\`. **Dev split only** (${t.n_answerable} answerable + ${t.n_unanswerable} unanswerable dev questions) plus ${t.probes.length} invented off-topic probes; no test question was retrieved.`, "");
+    lines.push(`Method: one ${t.config.id} retrieval per question with RERANK_MIN_SCORE off (retriever thresholds as configured: dense ${f(t.config.denseScoreThreshold, 2)}, BM25 ${f(t.config.bm25MinScore, 1)}; reranker \`${t.reranker ?? "?"}\` on the top ${t.config.rerankTopN ?? "?"}), then each value applied offline. The rule refuses without the LLM when the **top** rerank score is below the value, so this equals re-running retrieval. Scores are **raw logits** (higher is more relevant; sigmoid(0) = 0.5). A refused answerable question scores as an empty list. Golden ${t.golden.version} sha256 \`${t.golden.sha256.slice(0, 16)}…\`.`, "");
+    lines.push(`Probes (not in the golden set): ${t.probes.map((p) => `${p.id} "${p.question}"${p.hard ? " (hard: its words occur in the corpus)" : ""}`).join("; ")}.`, "");
+    lines.push("## Score gaps (rerank logits)", "");
+    lines.push("| | Rerank score |", "|---|---|");
+    lines.push(`| Lowest best-gold-chunk score over answerable dev questions | ${f(s.lowest_best_gold, 2)} |`);
+    lines.push(`| Lowest top score over answerable dev questions (what the rule compares) | ${f(s.lowest_answerable_top, 2)} |`);
+    lines.push(`| Highest top score over the ${easy.length} off-topic probes (hard probe excluded) | ${f(s.highest_probe_top, 2)} |`);
+    lines.push(`| Hard probe top score | ${Object.entries(t.gaps.top_per_probe).filter(([id]) => hardIds.has(id)).map(([id, v]) => `${id} ${f(v, 2)}`).join(", ") || "n/a"} |`);
+    lines.push(`| Unanswerable dev questions, top score | ${Object.entries(t.gaps.top_per_unanswerable_dev).map(([id, v]) => `${id} ${f(v, 2)}`).join(", ") || "n/a"} |`, "");
+    lines.push("Per answerable dev question, top / best gold chunk: " + Object.keys(t.gaps.top_per_answerable).map((id) => `${id} ${f(t.gaps.top_per_answerable[id], 2)} / ${f(t.gaps.best_gold_per_answerable[id], 2)}`).join("; ") + ".", "");
+    lines.push(`Per probe, top score: ${Object.entries(t.gaps.top_per_probe).map(([id, v]) => `${id} ${f(v, 2)}`).join("; ")}.`, "");
+    lines.push(s.separable
+        ? `Suggested: **${f(t.suggested, 2)}**, the midpoint between the highest probe top score (${f(s.highest_probe_top, 2)}) and the lowest answerable top score (${f(s.lowest_answerable_top, 2)}). A suggestion only: check the sweep below and record the choice as "tuned on dev, ${t.run_id}".`
+        : `No value separates them: the highest probe top score (${f(s.highest_probe_top, 2)}) is not below the lowest answerable top score (${f(s.lowest_answerable_top, 2)}). Choose from the sweep below (or keep null and let the LLM refuse).`, "");
+    if (t.rerank_ms) lines.push(`Reranker time per question (${t.rerank_ms.n} reranked lists): p50 ${f(t.rerank_ms.p50, 0)} ms, p95 ${f(t.rerank_ms.p95, 0)} ms (model load excluded).`, "");
+    lines.push("## Sweep", "");
+    const b = t.baseline.metrics;
+    lines.push(`Baseline (RERANK_MIN_SCORE off): hit@5 ${f(b["hit@5"])}, EvRecall@5 ${f(b["evidence_recall@5"])}, EvRecall@20 ${f(b["evidence_recall@20"])}, MRR@10 ${f(b["mrr@10"])}, nDCG@10 ${f(b["ndcg@10"])}; refused before the LLM by the retriever thresholds: ${t.baseline.refused_before_llm.probes.length}/${easy.length} probes, ${t.baseline.refused_before_llm.answerable_dev.length} answerable.`, "");
+    lines.push("\"Refused\" counts both rules (retriever thresholds and the rerank threshold). \"Loses\" = some dev metric falls below the baseline.", "");
+    lines.push(`| RERANK_MIN_SCORE | hit@1 | hit@5 | EvR@5 | EvR@20 | MRR@10 | nDCG@10 | Probes refused (of ${easy.length}) | Hard probe refused | Unans. dev refused | Answerable dev refused | Loses |`);
+    lines.push("|---|---|---|---|---|---|---|---|---|---|---|---|");
+    for (const r of t.grid) {
+        const m = r.metrics;
+        const marks = `${r.rerank_min_score === t.chosen.rerank_min_score ? " **←**" : ""}${r.rerank_min_score === t.suggested ? " (suggested)" : ""}`;
+        lines.push(`| ${f(r.rerank_min_score, 2)} | ${f(m["hit@1"])} | ${f(m["hit@5"])} | ${f(m["evidence_recall@5"])} | ${f(m["evidence_recall@20"])} | ${f(m["mrr@10"])} | ${f(m["ndcg@10"])} | ${r.refused_before_llm.probes.length} | ${r.refused_before_llm.hard_probes.length ? "yes" : "no"} | ${r.refused_before_llm.unanswerable_dev.length} | ${r.refused_before_llm.answerable_dev.length}${r.refused_before_llm.answerable_dev.length ? ` (${r.refused_before_llm.answerable_dev.join(", ")})` : ""} | ${r.loses_dev_metric ? "yes" : "no"}${marks} |`);
+    }
+    lines.push("", "## Candidate", "", t.chosen.rerank_min_score === null ? `No candidate checked (${t.chosen.verdict}).` : `Checked RERANK_MIN_SCORE ${f(t.chosen.rerank_min_score, 2)}: ${t.chosen.verdict}`, "");
+    return lines.join("\n");
+}
+
+/**
+ * The R3 tune phase: sweep RERANK_MIN_SCORE on dev. Dev only.
+ * @param {object} args
+ * @param {ReturnType<typeof goldenGate>} args.golden
+ * @param {GoldenItem[]} args.items
+ * @param {Corpus} args.corpus
+ * @param {Map<string, ResolvedEvidence[]>} args.evidence
+ * @param {string} [args.configId] - A reranking config (default R3).
+ * @param {object} [args.overrides] - Retriever threshold overrides (dev only).
+ * @param {number | null} [args.candidate] - Value to check; default the suggested midpoint.
+ * @param {typeof retrieve} [args.retrieveFn]
+ * @param {object} [args.deps]
+ * @param {ReturnType<typeof ollamaApi>} [args.api]
+ * @param {string} [args.resultsDir]
+ * @param {(msg: string) => void} [args.log]
+ */
+export async function runRerankTune({golden, items, corpus, evidence, configId = "R3", overrides = {}, candidate = null, retrieveFn = retrieve, deps = {}, api = ollamaApi(), resultsDir = RESULTS_DIR, log = console.log}) {
+    if (items.some((i) => i.split !== "dev")) throw new Error("tune: only dev questions may be used for tuning (a test question was passed).");
+    let cfg = resolveConfig(/** @type {any} */ ({id: configId, ...overrides}));
+    if (!usesReranker(cfg)) throw new Error(`tune --config ${configId}: not a reranking config; the rerank sweep needs R3 or R4.`);
+    if (/** @type {any} */ (cfg).rerankMinScore !== null && /** @type {any} */ (cfg).rerankMinScore !== undefined) {
+        cfg = resolveConfig(/** @type {any} */ ({id: configId, ...overrides, rerankMinScore: null}));
+    }
+    const anyCfg = /** @type {any} */ (cfg);
+    const questions = [
+        ...items.map((i) => ({id: i.id, question: i.question, answerable: i.answerable, kind: i.answerable ? "answerable" : "unanswerable"})),
+        ...OFF_TOPIC_PROBES.map((p) => ({id: p.id, question: p.question, answerable: false, kind: p.hard ? "hard_probe" : "probe"})),
+    ];
+    let newQuestions = 0;
+    let ledgerBefore = 0;
+    if (cfg.retrievers.includes("dense")) {
+        const embedder = /** @type {any} */ (deps).embedder ?? getEmbeddingProvider();
+        newQuestions = embedder.uncached(questions.map((q) => q.question.trim())).length;
+        ledgerBefore = readLedger().entries.length;
+    }
+    const rows = [];
+    const rerankMs = [];
+    for (const q of questions) {
+        const r = /** @type {any} */ (await retrieveFn(q.question, cfg, {bm25Index: corpus.bm25Index, ...deps}));
+        rows.push({...q, ranked: toLocalPayloads(r.ranked, corpus.chunkMap) ?? []});
+        if (typeof r.timings_ms?.rerank === "number" && r.timings_ms.rerank > 0) rerankMs.push(r.timings_ms.rerank);
+    }
+    const embedSpend = cfg.retrievers.includes("dense") ? ledgerDelta(ledgerBefore) : null;
+    const sweep = sweepRerankThresholds({rows, evidence, collection: corpus.payloads, extra: typeof candidate === "number" ? [candidate] : []});
+    const checked = typeof candidate === "number" ? candidate : sweep.suggested;
+    const chosenRow = checked === null ? null : sweep.grid.find((r) => r.rerank_min_score === checked);
+    const easyProbes = OFF_TOPIC_PROBES.filter((p) => !p.hard).length;
+    let passes = false;
+    let verdict = "no candidate given and no value separates the probes from the answerable questions";
+    if (chosenRow) {
+        const probesRefused = chosenRow.refused_before_llm.probes.length;
+        passes = !chosenRow.loses_dev_metric && chosenRow.refused_before_llm.answerable_dev.length === 0;
+        verdict = passes
+            ? `keeps every dev metric at the threshold-off value and refuses no answerable dev question; ${probesRefused}/${easyProbes} off-topic probes and ${chosenRow.refused_before_llm.unanswerable_dev.length} unanswerable dev question(s) are refused before the LLM.`
+            : `does NOT pass: lost dev metrics: ${chosenRow.lost.map((l) => `${l.metric} ${l.baseline.toFixed(3)}→${l.value.toFixed(3)}`).join(", ") || "none"}; answerable dev refused: ${chosenRow.refused_before_llm.answerable_dev.join(", ") || "none"}; probes refused before the LLM ${probesRefused}/${easyProbes}.`;
+    }
+    const runId = `${localDate()}-dev-rerank-tune-${cacheKey({goldenSha: golden.sha256, cfg, probes: OFF_TOPIC_PROBES, grid: RERANK_TUNE_GRID}).slice(0, 8)}`;
+    const result = {
+        schema: "papertrail.eval.rerank_tuning/v1",
+        run_id: runId,
+        split: "dev",
+        created_at: new Date().toISOString(),
+        golden: {version: GOLDEN_VERSION, sha256: golden.sha256, path: golden.path, validation: {ok: golden.validation.ok, mode: golden.validation.mode, min_reviewed: GOLDEN_MIN_REVIEWED, stats: golden.validation.stats}, text_mismatches: corpus.textMismatches},
+        config: cfg,
+        config_hash: configHash(cfg),
+        reranker: anyCfg.reranker ? `${anyCfg.reranker.model}:${anyCfg.reranker.dtype}` : null,
+        score_scale: "logit",
+        current_rerank_min_score: /** @type {any} */ (resolveConfig(configId)).rerankMinScore ?? null,
+        chunker: CHUNKER,
+        corpus_chunks: corpus.payloads.length,
+        ...(await environmentInfo(api)),
+        n_answerable: items.filter((i) => i.answerable).length,
+        n_unanswerable: items.filter((i) => !i.answerable).length,
+        probes: OFF_TOPIC_PROBES,
+        embed: {new_questions: newQuestions, ledger: embedSpend},
+        rerank_ms: rerankMs.length ? {p50: percentile(rerankMs, 50), p95: percentile(rerankMs, 95), n: rerankMs.length} : null,
+        candidate,
+        suggested: sweep.suggested,
+        separation: sweep.separation,
+        chosen: {rerank_min_score: checked, passes, verdict, row: chosenRow},
+        baseline: sweep.baseline,
+        gaps: sweep.gaps,
+        grid: sweep.grid,
+        raw: rows.map((r) => ({id: r.id, kind: r.kind, ranked: compactRanked(r.ranked, evidence.get(r.id) ?? [])})),
+    };
+    const dir = path.join(resultsDir, runId);
+    writeJson(path.join(dir, "tuning.json"), result);
+    fs.writeFileSync(path.join(dir, "tuning.md"), renderRerankTuning(result) + "\n");
+    log(`tune: wrote ${rel(path.join(dir, "tuning.md"))}`);
+    log(`tune: RERANK_MIN_SCORE ${checked === null ? "(none checked)" : checked}: ${verdict}`);
+    return result;
+}
+
+// ---------------------------------------------------------------------------------------------------------
 // CLI
 // ---------------------------------------------------------------------------------------------------------
 
-const USAGE = "Usage: npm run eval -- --split <dev|test> [--config <R0|R1m|R2|all|R0,R2>] [--phase retrieve|generate|judge|all|tune] [--run-id <id>] [--dense-threshold <x>] [--bm25-min-score <x>] [--candidate-bm25 <x> --candidate-dense <x>]";
+const USAGE = "Usage: npm run eval -- --split <dev|test> [--config <id|all|R0,R2>] [--phase retrieve|generate|judge|all|tune|generate,judge] [--run-id <id>] [--dense-threshold <x>] [--bm25-min-score <x>] [--candidate-bm25 <x> --candidate-dense <x>] [--candidate-rerank <x>]";
+
+/** Full --help text: the usage line, every config pipeline.js defines (and the Step 2 ones it lacks), the phases. */
+export function usage() {
+    const defined = Object.keys(RETRIEVAL_CONFIGS);
+    const pad = Math.max(...[...defined, ...STEP2_CONFIG_IDS].map((id) => id.length)) + 2;
+    return [
+        USAGE,
+        "",
+        "Configs (--config):",
+        ...defined.map((id) => `  ${id.padEnd(pad)}${RETRIEVAL_CONFIGS[id].description}${GEN_JUDGE_CONFIGS.includes(id) ? "  ★ generate + judge by default" : ""}`),
+        ...STEP2_CONFIG_IDS.filter((id) => !defined.includes(id)).map((id) => `  ${id.padEnd(pad)}(Step 2, STEP2_PLAN B1: not defined by this pipeline.js yet)`),
+        `  ${"all".padEnd(pad)}every config above`,
+        "",
+        "Phases (--phase; a comma list such as generate,judge runs them in that order):",
+        "  retrieve   retrieval + metrics per config (networked for Qdrant configs; R3/R4 load the local reranker, R4 calls qwen)",
+        "  generate   answers with the local answer model, replaying the stored retrieval (no Qdrant, no reranker)",
+        "  judge      the local judge on the stored answers",
+        "  all        retrieve, generate, judge",
+        "  tune       dev only. --config R2: sweep BM25_MIN_SCORE x DENSE_SCORE_THRESHOLD (--candidate-bm25/--candidate-dense);",
+        "             --config R3: sweep RERANK_MIN_SCORE on the reranker's logit scale (--candidate-rerank)",
+        "  (none)     retrieve for every config, then generate + judge for the ★ configs among them",
+        "",
+        "A run that loads the reranker (R3/R4 retrieve) stops before generate/judge and prints the command that runs them.",
+    ].join("\n");
+}
 
 /**
  * @param {string[]} argv
  */
 export function parseArgs(argv) {
-    const opts = {configs: ["R2"], split: null, phase: null, runId: null, overrides: {}, candidate: {bm25: 11, dense: 0.3}, help: false};
+    const opts = {configs: ["R2"], split: null, phase: null, runId: null, overrides: {}, candidate: {bm25: 11, dense: 0.3}, candidateRerank: null, help: false};
     const value = (i) => {
         const v = argv[i];
         if (v === undefined || v.startsWith("--")) throw new Error(`${argv[i - 1]} needs a value. ${USAGE}`);
@@ -1159,23 +1602,34 @@ export function parseArgs(argv) {
         else if (a === "--bm25-min-score") opts.overrides.bm25MinScore = num(++i);
         else if (a === "--candidate-bm25") opts.candidate.bm25 = num(++i);
         else if (a === "--candidate-dense") opts.candidate.dense = num(++i);
+        else if (a === "--candidate-rerank") opts.candidateRerank = num(++i);
         else throw new Error(`Unknown argument "${a}". ${USAGE}`);
     }
     if (opts.help) return opts;
     if (!["dev", "test"].includes(opts.split)) throw new Error(`--split must be dev or test. ${USAGE}`);
-    if (opts.phase !== null && ![...PHASES, "all", "tune"].includes(opts.phase)) throw new Error(`Unknown --phase "${opts.phase}". ${USAGE}`);
+    if (opts.phase !== null) {
+        const phases = opts.phase.split(",").map((s) => s.trim());
+        for (const p of phases) {
+            if (![...PHASES, "all", "tune"].includes(p)) throw new Error(`Unknown --phase "${p}". ${USAGE}`);
+        }
+        if (phases.length > 1 && phases.some((p) => p === "all" || p === "tune")) throw new Error(`--phase ${opts.phase}: "all" and "tune" cannot be combined with other phases. ${USAGE}`);
+        if (new Set(phases).size !== phases.length) throw new Error(`--phase ${opts.phase}: a phase is listed twice.`);
+        opts.phase = phases.join(",");
+    }
     for (const id of opts.configs) {
         if (!Object.hasOwn(RETRIEVAL_CONFIGS, id)) throw new Error(`Unknown config "${id}". Available: ${Object.keys(RETRIEVAL_CONFIGS).join(", ")}, all.`);
     }
     if (opts.phase === "tune" && opts.split !== "dev") throw new Error("--phase tune runs on the dev split only: thresholds are never tuned on test.");
+    if (opts.phase === "tune" && opts.configs.length !== 1) throw new Error("--phase tune takes one config: R2 (retriever thresholds) or R3 (RERANK_MIN_SCORE).");
+    if (opts.candidateRerank !== null && opts.phase !== "tune") throw new Error("--candidate-rerank is for --phase tune --config R3 only.");
     if (Object.keys(opts.overrides).length > 0 && opts.split !== "dev") throw new Error("Threshold overrides are for tuning on the dev split only; test runs use the values in config.js.");
     return opts;
 }
 
 /**
- * Which phases to run for which configs.
+ * Which phases to run for which configs, in order.
  * @param {string[]} configs
- * @param {string | null} phase
+ * @param {string | null} phase - null (the default plan), "all", one phase or a comma list.
  * @returns {{ phase: string, config: string }[]}
  */
 export function planSteps(configs, phase) {
@@ -1186,8 +1640,37 @@ export function planSteps(configs, phase) {
             ...ordered.filter((id) => GEN_JUDGE_CONFIGS.includes(id)).flatMap((config) => [{phase: "generate", config}, {phase: "judge", config}]),
         ];
     }
-    const phases = phase === "all" ? PHASES : [phase];
+    const phases = phase === "all" ? PHASES : phase.split(",").map((s) => s.trim());
     return phases.flatMap((p) => ordered.map((config) => ({phase: p, config})));
+}
+
+/**
+ * Split a plan at the reranker barrier: once a retrieve step of a reranking config has run, the process
+ * holds the reranker (~2 GB, no unload method), so every later generate or judge step is deferred to a
+ * fresh process. Steps before that point and every non-LLM step stay in `now`, in order.
+ * @param {{ phase: string, config: string }[]} steps
+ * @param {(configId: string) => boolean} loadsReranker
+ * @returns {{ now: { phase: string, config: string }[], later: { phase: string, config: string }[] }}
+ */
+export function splitAtRerankerBarrier(steps, loadsReranker) {
+    const first = steps.findIndex((s) => s.phase === "retrieve" && loadsReranker(s.config));
+    if (first < 0) return {now: [...steps], later: []};
+    const now = [];
+    const later = [];
+    steps.forEach((s, i) => (i > first && LLM_PHASES.includes(s.phase) ? later : now).push(s));
+    return {now, later};
+}
+
+/**
+ * The command that runs the deferred LLM steps in a fresh process.
+ * @param {{ split: string, runId: string, later: { phase: string, config: string }[], overrides?: Record<string, number> }} args
+ */
+export function followUpCommand({split, runId, later, overrides = {}}) {
+    const configs = [...new Set(later.map((s) => s.config))];
+    const phases = [...new Set(later.map((s) => s.phase))];
+    const flags = {denseScoreThreshold: "--dense-threshold", bm25MinScore: "--bm25-min-score"};
+    const extra = Object.entries(overrides).filter(([k]) => flags[k]).map(([k, v]) => ` ${flags[k]} ${v}`).join("");
+    return `npm run eval -- --split ${split} --config ${configs.join(",")} --phase ${phases.join(",")} --run-id ${runId}${extra}`;
 }
 
 /**
@@ -1197,7 +1680,7 @@ export function planSteps(configs, phase) {
 export async function main(argv) {
     const opts = parseArgs(argv);
     if (opts.help) {
-        console.log(USAGE);
+        console.log(usage());
         return 0;
     }
     const golden = goldenGate();
@@ -1209,7 +1692,21 @@ export async function main(argv) {
     console.log(`eval: ${corpus.payloads.length} chunks, ${items.length} ${opts.split} questions (${items.filter((i) => i.answerable).length} answerable)${corpus.textMismatches.length ? `; WARNING: data/text differs from the cleaned text for ${corpus.textMismatches.join(", ")}` : ""}`);
 
     if (opts.phase === "tune") {
-        await runTune({golden, items, corpus, evidence, candidate: opts.candidate});
+        const id = opts.configs[0];
+        const tuneCfg = resolveConfig(/** @type {any} */ (id));
+        if (usesReranker(tuneCfg)) {
+            const api = ollamaApi();
+            try {
+                await runRerankTune({golden, items, corpus, evidence, configId: id, overrides: opts.overrides, candidate: opts.candidateRerank, api});
+            } finally {
+                // R4's rewriter used the answer model: free it, as the retrieve step does.
+                if (usesRewriter(tuneCfg)) await api.unload(tuneCfg.chatModel).catch(() => {});
+            }
+        } else if (id === "R2") {
+            await runTune({golden, items, corpus, evidence, candidate: opts.candidate});
+        } else {
+            throw new Error(`--phase tune --config ${id}: tune supports R2 (BM25_MIN_SCORE x DENSE_SCORE_THRESHOLD) or a reranking config such as R3 (RERANK_MIN_SCORE).`);
+        }
         return 0;
     }
 
@@ -1218,14 +1715,23 @@ export async function main(argv) {
     const api = ollamaApi();
     console.log(`eval: run ${runId} → ${rel(paths.dir)}/`);
 
-    for (const step of planSteps(opts.configs, opts.phase)) {
-        const cfg = resolveConfig(/** @type {any} */ ({id: step.config, ...opts.overrides}));
+    const resolveStep = (id) => resolveConfig(/** @type {any} */ ({id, ...opts.overrides}));
+    const {now, later} = splitAtRerankerBarrier(planSteps(opts.configs, opts.phase), (id) => usesReranker(resolveStep(id)));
+    for (const step of now) {
+        const cfg = resolveStep(step.config);
         console.log(`eval: ${step.phase} ${cfg.id} (configHash ${configHash(cfg)})`);
         if (step.phase === "retrieve") {
-            const {records, meta} = await runRetrievePhase({cfg, items, corpus, evidence, goldenSha: golden.sha256});
+            let phase;
+            try {
+                phase = await runRetrievePhase({cfg, items, corpus, evidence, goldenSha: golden.sha256});
+            } finally {
+                // R4's rewriter used the answer model: free it before anything else loads.
+                if (usesRewriter(cfg)) await api.unload(cfg.chatModel).catch(() => {});
+            }
+            const {records, meta} = phase;
             writeJsonl(paths.phaseFile("retrieve", cfg.id), records);
             writeJson(paths.phaseMeta("retrieve", cfg.id), meta);
-            console.log(`  ${records.length - meta.failed}/${records.length} retrieved${meta.embed.ledger ? `; query embeddings: ${meta.embed.new_tokens} new + ${meta.embed.cached_tokens} cached tokens, $${meta.embed.ledger.usd.toFixed(6)}` : ""}`);
+            console.log(`  ${records.length - meta.failed}/${records.length} retrieved${meta.embed.ledger ? `; query embeddings: ${meta.embed.new_tokens} new + ${meta.embed.cached_tokens} cached tokens, $${meta.embed.ledger.usd.toFixed(6)}` : ""}${usesRewriter(cfg) ? `; ${cfg.chatModel} unloaded` : ""}`);
         } else if (step.phase === "generate") {
             const rMeta = readJson(paths.phaseMeta("retrieve", cfg.id));
             if (!rMeta || rMeta.configHash !== configHash(cfg)) throw new Error(`generate ${cfg.id}: run --phase retrieve for this config first (run ${runId}).`);
@@ -1251,6 +1757,10 @@ export async function main(argv) {
         writeJsonl(paths.perQuestion, perQuestion);
     }
     console.log(`eval: wrote ${rel(paths.summary)} and ${rel(paths.perQuestion)}. Render: npm run report -- --run ${runId}`);
+    if (later.length > 0) {
+        console.log(`eval: stopped before ${later.map((s) => `${s.phase} ${s.config}`).join(", ")}: this process holds the reranker (~2 GB, no unload method), so no LLM loads beside it. Run them in a fresh process (replaying needs no reranker):`);
+        console.log(`  ${followUpCommand({split: opts.split, runId, later, overrides: opts.overrides})}`);
+    }
     return 0;
 }
 

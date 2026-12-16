@@ -167,7 +167,7 @@ Run as waves of parallel tasks: [STEP2_PLAN.md](STEP2_PLAN.md).
 |---|---|---|
 | 0 | 0.0 Foundation · 0R Re-judge R2 at judge `num_ctx` 4096 | ✅ 2026-12-16 |
 | A | A1 Sparse + hybrid index · A2 Reranker · A3 Multi-query · A4 Cleanup + spot-check | ✅ 2026-12-16 |
-| B | B1 Hybrid retrieval + configs · B2 Eval ablation | Not started |
+| B | B1 Hybrid retrieval + configs · B2 Eval ablation | ✅ 2026-12-16 |
 | C | Ablation run + best config | Not started |
 
 ### Wave 0 (foundation + R2 re-judge): done (2026-12-16)
@@ -221,11 +221,42 @@ Run as waves of parallel tasks: [STEP2_PLAN.md](STEP2_PLAN.md).
 
 **Hand-offs to Wave B:** B1 extends `fakeQdrant` with sparse and prefetch queries; handles the empty sparse query vector; reranks the `searchText` form ("Title — Section: text", rebuilt from the payload) so the reranker sees the same text as dense and BM25; times the rewrite call for `timings_ms.rewrite`; for R4 applies the refusal check to the rerank score against the original question. B2 releases the reranker (or runs phases in separate processes) before the judge loads gemma.
 
+### Wave B (hybrid retrieval + configs, eval ablation): done (2026-12-16)
+
+**B1: hybrid retrieval and new configs.** `src/retrieval/sparse.js`, `src/retrieval/hybrid.js` (new); `src/pipeline.js`, `src/query.js`, `test/helpers/fakeQdrant.js` and tests.
+- **Five new configs** in `RETRIEVAL_CONFIGS`, all on the hybrid collection:
+
+  | Config | configHash | What it does |
+  |---|---|---|
+  | R1q | `24b38c2fe0bb` | Qdrant sparse only (BM25-TF, server IDF), threshold 8.0 |
+  | R2n | `f7416cd2a431` | One Qdrant query: dense (≥ 0.30) and sparse (≥ 8.0) prefetches, top 20 each, fused by `{rrf: {k: 60}}` |
+  | R2-t | `9e04abce2b3a` | R2n with both thresholds off |
+  | R3 | `1f199d050e6d` | R2n, then the reranker re-sorts the top 20 (`score = rerankScore`, `fusedScore` kept); top 5 to the LLM |
+  | R4 | `c3038df04f4b` | R3 over the question plus 3 qwen rewrites, app-side RRF over the per-query fused lists before reranking |
+
+- **R0, R1m and R2 are unchanged:** hashes `62463df905a5`, `2fd3014d30b4`, `ff9eb449790d`, identical to the Step 1 baseline summary (a test pins them; coordinator re-checked), so the Step 1 rows and the 0R re-judge still count.
+- **Wave A hand-offs handled:** a stop-word-only question sends no sparse query (R1q returns nothing; R2n uses the dense prefetch alone); the reranker scores "Title — Section: text"; the rerank threshold is off while `RERANK_MIN_SCORE` is null; the rewrite call is timed in the pipeline; R4 refuses on the rerank score against the original question.
+- **Replay contract:** `ask(question, {config, retrieved})` replays a stored `retrieve()` result with no embedding, Qdrant, reranker or rewrite call, and fails on a `configHash` mismatch or a missing stored result (it never falls back to a live, paid retrieval). New trace field `trace.retrieval.refused_by` (`thresholds`, `rerank_min_score`, `llm` or null), typed locally in `pipeline.js` as `PipelineTrace`.
+- **Small choices:** R2n asks Qdrant for 40 points (dense top K + sparse top K, so the count is the exact candidate pool) and keeps the first 20; the order is the same. Qdrant's `score_threshold` keeps scores ≥ 8.0 where the in-memory BM25 keeps > 8.0 (differs only on an exact tie). Fusion ties are broken by chunk id. A config with `finalTopK` 0 refuses before the LLM.
+- **Local smoke test** (real reranker, fake Qdrant): Self-RAG, last of 4 in the fused list, moved to first (+5.85); a sourdough chunk scored −10.18; 46 ms for 4 passages; the stored result replayed with no second Qdrant call.
+- **R4 cost:** 3 extra tiny paid query embeddings per question (cached after the first run), and qwen plus the reranker (~2 GB) are loaded together during R4 retrieval.
+
+**B2: eval ablation, R3 replay and rerank tuning.** `src/eval/run.js`, `src/eval/report.js`; `src/eval/ablation.js`, `test/evalRun.test.js` (new).
+- **The reranker and the LLMs never share a process:** a run whose plan includes an R3/R4 retrieve (or tune) does every retrieve step, then stops before generate/judge and prints one follow-up command (e.g. `npm run eval -- --split test --config R2,R3 --phase generate,judge --run-id <id>`). `--phase` accepts comma lists. After an R4 retrieve the eval unloads qwen.
+- **Generate** replays the stored retrieval through B1's `ask(question, {config, retrieved})`; the old replay path still works. A rerank refusal is scored on an empty list, like a threshold refusal.
+- **Tune** (`--phase tune --split dev --config R3`): one threshold-free R3 retrieval per dev question and off-topic probe, then an offline sweep of `RERANK_MIN_SCORE` on the logit scale: lowest gold-chunk score vs highest probe score, midpoint suggested when there is a gap. Still refuses `--split test`.
+- **`npm run eval:ablation`** retrieves each config unless its phase file is up to date, then writes `results/ablation-<date>/results.md`: configs section, n_ret, every MUST metric, paired-bootstrap CIs and W/T/L against R2, refusals before the LLM, retrieval p50/p95, reranker p50, and the R2/R3 answer rows from the newest judged run with the same config hash (warns if the two were judged differently). `--dry-run` writes to a separate `-dry` folder. The report gained a "Configs" section and the A2.3 parity line (R1m vs R1q hit@5).
+- `test/evalRun.test.js`: 58 tests, covering the helpers STATUS listed as untested plus the rerank sweep and the ablation planner.
+
+**Coordinator fix (A4's file):** the spot-check leak guard (`chunkTextsIn`) now checks every per-retriever list, including B1's `fused` (it checked dense, bm25 and sparse by name). One new test. Nothing leaked before: the eval stores no chunk text.
+
+**Wave checks (coordinator):** every changed file belongs to B1 or B2 (plus the fix above); `npm run typecheck` exit 0; `npm test` 737 passed, 7 skipped; `RUN_INTEGRATION=1` ollama + rerank + hybrid + rewrite 153/153; `npm run eval:bm25` hit@1 7/12, hit@5 11/12; `node --check` on every changed file; `npm run eval -- --help` lists all 8 configs and the phases. **Dry ablation over the real Step 1 phase files reproduces the baseline exactly** (R0 EvR@5 +0.083 [0.007, 0.181], 4/19/1; R2 answer row from `2026-12-16-test-r2-judge4096`, num_ctx 4096). No network call, no Ollama model left loaded.
+
 ## Not done
 
 - Step 1 closed (2026-12-16): the owner checked 5 random `per_question.jsonl` answers (q007, q015, q022, q024, q030: all correct, citations right), then `1bebd11` was committed, tagged `step-1` and pushed.
 - Step 2 Wave 0's re-judge of R2 at judge `num_ctx` 4096 is done (identical scores, see Step 2 above).
-- Unit tests for `eval/run.js` and `eval/report.js`: D owns no test file. The pure helpers (`percentile`, `sweepThresholds`, `pairedBootstrap`, `summarizeMemory`, `toLocalPayloads`, `planSteps`, `parseArgs`) are exported and ready for a `test/evalRun.test.js` if the owner wants one.
+- Unit tests for `eval/run.js`: added in Step 2 Wave B (`test/evalRun.test.js`, 58 tests).
 - The warm re-run claim (whole eval in under 2 min at $0.00) was not timed: re-running generate/judge would overwrite the recorded memory samples of the real run.
 
 ## Decisions taken during Wave B

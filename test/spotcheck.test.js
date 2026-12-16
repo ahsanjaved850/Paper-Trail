@@ -210,6 +210,13 @@ describe("no chunk text", () => {
         expect(chunkTextsIn(record({chunkText: true}))).toEqual([CHUNK_TEXT, CHUNK_TEXT, CHUNK_TEXT]);
     });
 
+    it("chunkTextsIn checks every retriever list, including B1's fused list", () => {
+        /** @type {any} */
+        const rec = record();
+        rec.retrieval = {...rec.retrieval, lists: {dense: [], fused: [{chunkId: "c1", text: CHUNK_TEXT}], future: [{chunkId: "c2", searchText: CHUNK_TEXT}]}};
+        expect(chunkTextsIn(rec)).toEqual([CHUNK_TEXT, CHUNK_TEXT]);
+    });
+
     it("the CSV holds no chunk text even when the records carry it", () => {
         writeRun("r1", [record({chunkText: true}), record({id: "q002", chunkText: true})]);
         const {csv} = buildSpotcheck({runId: "r1", resultsDir: dir, paperNames: NAMES});

@@ -13,8 +13,39 @@ import {RESULTS_DIR} from "../config.js";
 
 export const BOOTSTRAP_RESAMPLES = 10_000;
 export const BOOTSTRAP_SEED = 20261216;
-const DELTA_METRICS = Object.freeze(["hit@5", "evidence_recall@5", "evidence_recall@20", "mrr@10", "ndcg@10"]);
-const CONFIG_LABELS = {R0: "R0 dense", R1m: "R1m BM25 (in-memory)", R2: "R2 baseline (dense + BM25, RRF)"};
+export const DELTA_METRICS = Object.freeze(["hit@5", "evidence_recall@5", "evidence_recall@20", "mrr@10", "ndcg@10"]);
+export const CONFIG_LABELS = Object.freeze({
+    R0: "R0 dense",
+    R1m: "R1m BM25 (in-memory)",
+    R2: "R2 baseline (dense + BM25, RRF)",
+    R1q: "R1q Qdrant sparse",
+    R2n: "R2n native hybrid",
+    "R2-t": "R2-t native hybrid, no thresholds",
+    R3: "R3 hybrid + reranker",
+    R4: "R4 multi-query + reranker",
+});
+/** What each config changes, one factor at a time (PRD §8.2). */
+export const CONFIG_CHANGES = Object.freeze({
+    R0: "R2 without BM25: dense retrieval only",
+    R1m: "R2 without dense: in-memory BM25 only",
+    R2: "Baseline: dense top 20 + in-memory BM25 top 20, app-side RRF",
+    R1q: "R1m with Qdrant sparse vectors (BM25-TF, server-side IDF) instead of in-memory BM25: parity check",
+    R2n: "R2 with fusion moved into Qdrant (dense + sparse prefetch, server-side RRF): parity check",
+    "R2-t": "R2n with both score thresholds off: abstention gain vs answerable-recall loss",
+    R3: "R2n + cross-encoder reranker on the fused top 20, re-sorted by rerank score; top 5 to the LLM",
+    R4: "R3 over the question plus rewrites from the answer model, fused by RRF before reranking",
+});
+
+/** A score threshold: "off" when the config sends none (null), else the number. */
+export function threshold(x, digits) {
+    return x === null ? "off" : num(x, digits);
+}
+
+/** "model:dtype, top N, min x", or "—" for a config without a reranker. */
+function rerankerCell(cfg) {
+    if (!cfg?.reranker) return "—";
+    return `\`${cfg.reranker.model}:${cfg.reranker.dtype}\`, top ${cfg.rerankTopN ?? "?"}, min ${threshold(cfg.rerankMinScore ?? null, 2)}`;
+}
 
 // ---------------------------------------------------------------------------------------------------------
 // Formatting
@@ -111,6 +142,7 @@ function mainTable(s) {
             g ? pct(g.correct_refusal_rate) : "—",
             g ? pct(g.false_refusal_rate) : "—",
             `${num(c.retrieval.latency_ms.p50, 0)} / ${num(c.retrieval.latency_ms.p95, 0)}`,
+            c.retrieval.rerank_ms ? num(c.retrieval.rerank_ms.p50, 0) : "—",
             g ? `${num(g.e2e_ms.p50 / 1000, 1)} / ${num(g.e2e_ms.p95 / 1000, 1)}` : "—",
             g ? num(g.prompt_tokens_mean, 0) : "—",
             g ? num(g.output_tokens_mean, 0) : "—",
@@ -121,11 +153,11 @@ function mainTable(s) {
     return [
         "## Results",
         "",
-        `n_ret = ${s.n_ret}, n_gen = ${s.n_gen}. Retrieval metrics are macro-averaged over the answerable questions on the ${Object.values(s.configs)[0]?.config?.evalTopK ?? 20}-long ranked list; only the top ${Object.values(s.configs)[0]?.config?.finalTopK ?? 5} go to the LLM. Faithfulness and correctness come from the local judge (below); "—" means the config was not generated or judged (PRD §8.2: only R2 is ★ in Step 1).`,
+        `n_ret = ${s.n_ret}, n_gen = ${s.n_gen}. Retrieval metrics are macro-averaged over the answerable questions on the ${Object.values(s.configs)[0]?.config?.evalTopK ?? 20}-long ranked list; only the top ${Object.values(s.configs)[0]?.config?.finalTopK ?? 5} go to the LLM. Faithfulness and correctness come from the local judge (below); "—" means the config was not generated or judged (PRD §8.2: the ★ configs are R2 and R3).`,
         "",
-        table(["Config", "hit@1", "hit@5", "EvRecall@5", "EvRecall@20", "MRR@10", "nDCG@10", "Faithful.", "Correct.", "Correct refusal", "False refusal", "Retr. p50/p95 (ms)", "E2E p50/p95 (s)", "Prompt tok (avg)", "Output tok (avg)", "Embed tok new / cached", "Embed $"], rows),
+        table(["Config", "hit@1", "hit@5", "EvRecall@5", "EvRecall@20", "MRR@10", "nDCG@10", "Faithful.", "Correct.", "Correct refusal", "False refusal", "Retr. p50/p95 (ms)", "Rerank p50 (ms)", "E2E p50/p95 (s)", "Prompt tok (avg)", "Output tok (avg)", "Embed tok new / cached", "Embed $"], rows),
         "",
-        "Latency here comes from the eval run itself, not the dedicated latency pass (PRD §14.7): retrieval = query embedding (cached after its first run) + search; E2E = retrieval + Ollama time without model load; cached answers keep their originally measured time.",
+        "Latency here comes from the eval run itself, not the dedicated latency pass (PRD §14.7): retrieval = query embedding (cached after its first run) + search + rerank + rewrite (reranker model load excluded); E2E = retrieval + Ollama time without model load; cached answers keep their originally measured time.",
         "",
     ].join("\n");
 }
@@ -181,17 +213,62 @@ function byTypeSection(s) {
     return parts.join("\n");
 }
 
+/**
+ * "What each config changes" (STEP2_PLAN B2): one row per config in the run.
+ * @param {any} s - summary.json (or the ablation summary, same `configs` shape).
+ */
+export function configsSection(s) {
+    const rows = Object.entries(s.configs).map(([id, c]) => {
+        const k = c.config ?? {};
+        const used = k.retrievers ?? [];
+        const dense = used.includes("dense") ? threshold(k.denseScoreThreshold ?? null, 2) : "—";
+        const keyword = used.includes("bm25") || used.includes("sparse") ? threshold(k.bm25MinScore ?? null, 1) : "—";
+        return [
+            id,
+            CONFIG_CHANGES[id] ?? k.description ?? "—",
+            used.join(" + "),
+            k.fusion ?? "—",
+            `${dense} / ${keyword}`,
+            rerankerCell(k),
+            k.multiQueryN ? `${k.multiQueryN} rewrites (${k.rewritePromptVersion ?? "?"})` : "—",
+            k.collection ? `\`${k.collection.replace(/^.*__/, "…__")}\`` : "—",
+        ];
+    });
+    return [
+        "## Configs",
+        "",
+        "What each config changes (one factor at a time, PRD §8.2). Thresholds: dense min cosine / BM25 (or sparse) min score; \"off\" sends none.",
+        "",
+        table(["Config", "What it changes", "Retrievers", "Fusion", "Thresholds", "Reranker", "Multi-query", "Collection"], rows),
+        "",
+    ].join("\n");
+}
+
+/**
+ * A2.3: R1m vs R1q hit@5 (in-memory BM25 against Qdrant's sparse vectors). Empty when either is missing.
+ * @param {any} s
+ */
+export function parityLine(s) {
+    const a = s.configs?.R1m?.retrieval?.overall?.["hit@5"];
+    const b = s.configs?.R1q?.retrieval?.overall?.["hit@5"];
+    if (typeof a !== "number" || typeof b !== "number") return "";
+    const gap = Math.abs(a - b) * 100;
+    const ok = gap <= 5 + 1e-9;
+    return `**A2.3 parity:** R1m hit@5 ${num(a)} vs R1q hit@5 ${num(b)}: ${gap.toFixed(1)} points apart, ${ok ? "within 5 points (pass)" : "MORE than 5 points: explain the difference in docs/STATUS.md"}.`;
+}
+
 function thresholdSection(s) {
     const rows = Object.entries(s.configs).map(([id, c]) => {
         const r = c.retrieval.refused_before_llm;
-        return [id, num(c.config.denseScoreThreshold, 2), num(c.config.bm25MinScore, 1), `${r.answerable} / ${s.n_ret}`, `${r.unanswerable} / ${r.unanswerable_total}`];
+        const byRule = r.by_rule ? `${r.by_rule.thresholds} / ${r.by_rule.rerank_min_score}` : `${r.answerable + r.unanswerable} / 0`;
+        return [id, threshold(c.config.denseScoreThreshold ?? null, 2), threshold(c.config.bm25MinScore ?? null, 1), c.config.reranker ? threshold(c.config.rerankMinScore ?? null, 2) : "—", `${r.answerable} / ${s.n_ret}`, `${r.unanswerable} / ${r.unanswerable_total}`, byRule];
     });
     return [
-        "## Refusals decided by the thresholds",
+        "## Refusals decided before the LLM",
         "",
-        "Questions for which no chunk passed the retrievers' thresholds, so the pipeline refuses without calling the LLM.",
+        "Questions the pipeline refuses without calling the LLM: no chunk passed the retrievers' thresholds, or (R3/R4) the top rerank score is below RERANK_MIN_SCORE (raw logit). Retrieval metrics score such a question on an empty list.",
         "",
-        table(["Config", "Dense min cosine", "BM25 min score", "Answerable refused (bad)", "Unanswerable refused (good)"], rows),
+        table(["Config", "Dense min cosine", "BM25 min score", "Rerank min (logit)", "Answerable refused (bad)", "Unanswerable refused (good)", "By rule: thresholds / rerank"], rows),
         "",
     ].join("\n");
 }
@@ -215,7 +292,7 @@ function generationSection(s) {
     return [
         "## Generation: deterministic checks",
         "",
-        `Answer model \`${gens[0][1].generation.model}\` (digest \`${(gens[0][1].generation.digest ?? "unknown").slice(0, 12)}\`), prompt ${s.prompts.answer}, temperature 0, seed 42. n_gen counts answers that were produced; failed items are listed and left out.`,
+        `Answer model \`${gens[0][1].generation.model}\` (digest \`${(gens[0][1].generation.digest ?? "unknown").slice(0, 12)}\`), prompt ${s.prompts.answer}, temperature 0, seed 42. n_gen counts answers that were produced; failed items are listed and left out. Answers replay the stored retrieval (${gens.map(([id, c]) => `${id}: ${c.generation.replay === "contract" ? "ask() with the stored retrieve() result" : "replay Qdrant client"}`).join("; ")}), so generation never re-queries Qdrant or reruns the reranker.`,
         "",
         table(["Config", "n_gen", "Failed", "Citation validity", "Citation presence", "Gold cited", "Correct refusal", "False refusal", "False refusal: retrieval / generator", "Answer tok mean / median", "LLM calls / refusals without LLM", "Invalid citations stripped"], rows),
         "",
@@ -281,15 +358,15 @@ function perQuestionSection(s, perQuestion) {
 function reproSection(s) {
     const cfgRows = Object.entries(s.configs).map(([id, c]) => {
         const k = c.config;
-        return [id, `\`${c.config_hash}\``, k.retrievers.join(" + "), k.fusion ?? "—", `${k.denseTopK} / ${k.bm25TopK}`, num(k.denseScoreThreshold, 2), num(k.bm25MinScore, 1), String(k.rrfK), `${k.finalTopK} / ${k.evalTopK}`, `\`${k.collection}\``];
+        return [id, `\`${c.config_hash}\``, k.retrievers.join(" + "), k.fusion ?? "—", `${k.denseTopK} / ${k.bm25TopK}`, threshold(k.denseScoreThreshold ?? null, 2), threshold(k.bm25MinScore ?? null, 1), String(k.rrfK), rerankerCell(k), `${k.finalTopK} / ${k.evalTopK}`, `\`${k.collection}\``];
     });
     const h = s.hardware ?? {};
     return [
         "## Reproducibility",
         "",
-        table(["Config", "configHash", "Retrievers", "Fusion", "Top k dense / BM25", "Dense min", "BM25 min", "RRF k", "To LLM / ranked", "Collection"], cfgRows),
+        table(["Config", "configHash", "Retrievers", "Fusion", "Top k dense / BM25", "Dense min", "BM25 min", "RRF k", "Reranker", "To LLM / ranked", "Collection"], cfgRows),
         "",
-        `- Models: answer \`${s.models.chat ?? "—"}\` (digest \`${s.models.chat_digest ?? "—"}\`), judge \`${s.models.judge ?? "—"}\` (digest \`${s.models.judge_digest ?? "—"}\`), embeddings \`${s.models.embed}\` (${s.models.embed_dim}-d).`,
+        `- Models: answer \`${s.models.chat ?? "—"}\` (digest \`${s.models.chat_digest ?? "—"}\`), judge \`${s.models.judge ?? "—"}\` (digest \`${s.models.judge_digest ?? "—"}\`), embeddings \`${s.models.embed}\` (${s.models.embed_dim}-d)${s.models.rerank ? `, reranker \`${s.models.rerank}\` (raw logit scores)` : ""}.`,
         `- Prompts: ${s.prompts.answer}, ${s.prompts.judge}. Refusal sentence: "${s.prompts.refusal_sentence}".`,
         `- Chunker ${s.chunker} (${s.corpus_chunks} chunks); PDF parser unpdf ${s.parser?.unpdf ?? "?"}; Node ${s.node}; Ollama ${s.ollama ?? "not queried"}.`,
         `- Hardware: ${h.cpu ?? "?"}, ${h.cores ?? "?"} cores, ${h.memory_gb ?? "?"} GB, ${h.platform ?? "?"} ${h.os_release ?? ""} (${h.arch ?? "?"}).`,
@@ -306,10 +383,13 @@ function reproSection(s) {
  * @returns {string}
  */
 export function renderReport(summary, perQuestion) {
+    const parity = parityLine(summary);
     return [
         header(summary),
+        configsSection(summary),
         mainTable(summary),
         retrievalTable(summary),
+        parity ? `${parity}\n` : "",
         deltaSection(summary, perQuestion),
         thresholdSection(summary),
         generationSection(summary),

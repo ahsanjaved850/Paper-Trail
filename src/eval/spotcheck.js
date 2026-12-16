@@ -222,7 +222,9 @@ export function spotcheckRow(rec, runId, paperNames = new Map()) {
  * @returns {string[]}
  */
 export function chunkTextsIn(rec) {
-    const lists = [rec?.retrieval?.ranked, rec?.retrieval?.lists?.dense, rec?.retrieval?.lists?.bm25, rec?.retrieval?.lists?.sparse, rec?.generation?.context, rec?.generation?.citations];
+    // Every per-retriever list (dense, bm25, sparse, fused, and any added later), not a fixed set of names.
+    const retrieverLists = rec?.retrieval?.lists && typeof rec.retrieval.lists === "object" ? Object.values(rec.retrieval.lists) : [];
+    const lists = [rec?.retrieval?.ranked, ...retrieverLists, rec?.generation?.context, rec?.generation?.citations];
     const texts = [];
     for (const list of lists) {
         if (!Array.isArray(list)) continue;
