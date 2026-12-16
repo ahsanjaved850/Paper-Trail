@@ -124,8 +124,20 @@ Coordinator follow-ups (files no Wave C task owns): `buildContext.js` lost its d
 
 ## Known issues
 
-- **Score thresholds are still the bio-corpus values** (`DENSE_SCORE_THRESHOLD` 0.25, `BM25_MIN_SCORE` 5.5). On the papers they let off-topic questions reach the LLM (5 chunks passed for a sourdough question); the LLM then refuses correctly, at ~10 s instead of ~1 s. Wave D tunes both on the dev split.
-- **Two old Qdrant collections remain**: `items` and `testData`, from before this project (the code reads neither). The cluster holds 3 collections in total. Delete them when convenient (Step 2's `qdrant:cleanup` covers this); deleting is the owner's call.
+- **Score thresholds are still the bio-corpus values** (`DENSE_SCORE_THRESHOLD` 0.25, `BM25_MIN_SCORE` 5.5). On the papers they let off-topic questions reach the LLM; the LLM then refuses correctly, at ~10 s instead of ~1 s. Wave D tunes both on the dev split. **Starting point for D** (coordinator measurement, 2026-12-16, dev split only plus 6 invented off-topic probes; no test questions used; $0.0000049):
+
+  | | BM25: best correct chunk | BM25: top score | Dense: best correct chunk | Dense: top cosine |
+  |---|---|---|---|---|
+  | 8 answerable dev questions | 12.05 – 30.17 | 13.75 – 32.52 | 0.449 – 0.672 | 0.547 – 0.729 |
+  | 5 off-topic probes (sourdough, pizza, iPhone, stock price, spiders) | | 4.37 – 10.51 | | 0.109 – 0.169 |
+  | "Who won the 2018 FIFA World Cup?" (in RAG, RETRO and Atlas) | | 19.51 | | 0.308 |
+  | 2 unanswerable dev questions (on-topic) | | 11.03, 16.70 | | 0.516, 0.576 |
+
+  - BM25 caused the leak: at 5.5 it passes 5–10 chunks for the off-topic probes (exactly the 5 that sent sourdough to the LLM). Dense at 0.25 already passes 0 for all five.
+  - Suggested: **`BM25_MIN_SCORE` ≈ 11** (midpoint of the 10.5 / 12.05 gap; the paper corpus roughly doubled BM25 scales, so 5.5 is far too low) and **`DENSE_SCORE_THRESHOLD` ≈ 0.30** (midpoint of 0.17 / 0.45; 0.45 would cut q028's correct chunk at 0.449; any value 0.2–0.43 gives identical top-20 results on dev). Together they refuse all 5 off-topic probes before the LLM.
+  - No threshold separates on-topic unanswerable questions (they score like answerable ones on both retrievers): the LLM's refusal handles those, by design.
+  - Margins are thin (8 answerable dev questions; BM25 scores grow with query length). D confirms with the full dev metrics and records "tuned on dev, <runId>".
+- **Two old Qdrant collections remain**: `items` and `testData`, from before this project (the code reads neither). **Owner decision (2026-12-16): leave them as they are.** Don't delete them, including in Step 2's `qdrant:cleanup`, unless the owner asks.
 
 - Two author names keep a stray combining breve (`O ̆guz` in DPR, one in ColBERTv2): cosmetic.
 

@@ -4,7 +4,7 @@
 
 PaperTrail is a Retrieval-Augmented Generation (RAG) project in Node.js. It answers questions about 20 research papers on RAG, cites the exact paper and page behind every claim, and says "I don't know" when the papers don't contain the answer. Retrieval and answer quality are measured against a hand-checked test set, not judged by eye.
 
-> **Work in progress.** The pipeline runs end to end: the 20 papers are indexed in Qdrant, and `npm run ask` answers with page-level citations from a local model. The golden test set and the first measured baseline are next, so no quality numbers are published yet. The full plan is in [docs/PRD.md](docs/PRD.md); progress is logged in [docs/STATUS.md](docs/STATUS.md).
+> **Work in progress.** The pipeline runs end to end: the 20 papers are indexed in Qdrant, and `npm run ask` answers with page-level citations from a local model. The 40-question golden test set is written and reviewed; the first measured baseline is next, so no quality numbers are published yet. The full plan is in [docs/PRD.md](docs/PRD.md); progress is logged in [docs/STATUS.md](docs/STATUS.md).
 
 ## Design in brief
 
@@ -13,7 +13,7 @@ PaperTrail is a Retrieval-Augmented Generation (RAG) project in Node.js. It answ
 - **Retrieval:** hybrid search, combining dense vectors (OpenAI `text-embedding-3-small` in Qdrant) and BM25 keyword search, merged with Reciprocal Rank Fusion (k = 60).
 - **Answers:** a local model through Ollama (`qwen3.5:9b`), constrained to JSON. It may only use the retrieved passages and must cite them as `[n]`; any citation that doesn't point to a retrieved passage is stripped and counted.
 - **Evaluation:** 40 golden questions (32 answerable, 8 deliberately unanswerable) with verbatim evidence quotes. Retrieval metrics: hit@k, evidence recall@k, MRR@10, nDCG@10. Answer metrics: citation validity, correct and false refusals, plus faithfulness and correctness scored by a local judge model from a different family (`gemma4:12b`). A judge failure is recorded as an error, never as a score of 0.
-- **Cost:** embeddings are the only paid API. Embedding the whole corpus is estimated at about **$0.006**. A spend guard logs every call, caps each indexing run at $0.25 and stops all paid calls after $1.00 in a day. Answers and judging run locally for free.
+- **Cost:** embeddings are the only paid API. Embedding the whole corpus cost **$0.006** (measured: 1,091 chunks, 302,934 tokens), and re-indexing costs $0.00 thanks to the embedding cache. A spend guard logs every call, caps each indexing run at $0.25 and stops all paid calls after $1.00 in a day. Answers and judging run locally for free.
 
 The target architecture is in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).
 
@@ -24,7 +24,8 @@ The target architecture is in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).
 | 0 | Tools and models installed, speeds measured, design docs | ✅ Done |
 | 1 | Paper dataset, PDF ingestion and chunking, local LLM, eval metrics and judge | ✅ Building blocks done and tested |
 | 1 | Pipeline integration: papers indexed, hybrid retrieval, cited answers | ✅ Done |
-| 1 | Golden test set (40 questions) and first baseline eval | In progress |
+| 1 | Golden test set: 40 human-written questions with verbatim evidence, reviewed | ✅ Done |
+| 1 | First measured baseline (R0 / R1m / R2) | Next |
 | 2 | Retrieval upgrades (reranker and others), with an ablation table | Planned |
 | 3 | API and web UI | Planned |
 | 4 | Write-up and presentation | Planned |

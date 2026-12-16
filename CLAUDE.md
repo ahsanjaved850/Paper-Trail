@@ -2,7 +2,7 @@
 
 *Ask anything about your documents. Every answer is cited to the page.*
 
-PaperTrail is a portfolio RAG project: hybrid retrieval with citations, backed by measured evaluation. The full plan is in [docs/PRD.md](docs/PRD.md). This file covers how to work in the repo and what has been done so far. **Last updated: 2026-12-15.**
+PaperTrail is a portfolio RAG project: hybrid retrieval with citations, backed by measured evaluation. The full plan is in [docs/PRD.md](docs/PRD.md). This file covers how to work in the repo and what has been done so far. **Last updated: 2026-12-16.**
 
 ## Hard rules
 
@@ -88,9 +88,9 @@ The paper pipeline since C1 (full design in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_
 3. **Named PaperTrail.** GitHub repo `ahsanjaved850/Paper-Trail`. Local folder renamed to `~/Desktop/Paper-Trail`. Code folder, npm name and Qdrant collection all renamed to `papertrail`, and `.DS_Store` added to `.gitignore`.
 4. **Step 0 finished** (2026-12-15): Ollama 0.40.22 with the two models, speeds measured, Qdrant v1.20.3 noted, `.gitignore` entries. `PRD.md` moved to `docs/`. Added `docs/STATUS.md` (per-step log), `docs/SYSTEM_DESIGN.md` (target architecture) and `docs/STEP1_PLAN.md` (Step 1 as waves).
 5. **Step 1, Wave 0** (foundation: deps, config, env, `types.js`, normaliser) and **Wave A** (A1 dataset + 20 PDFs downloaded, A2 embeddings/cache/spend, A3 Ollama provider, A4 eval metrics) done and verified. **Wave B** (B1 PDF ingest + `section_v1` chunking: 1,091 chunks, embedding ≈ $0.006; B2 judge + generation checks, real gemma judge verified without swapping) done and verified. **Wave C** (C1 integration: manifest-driven index into Qdrant for $0.00606, `pipeline.ask()` with R0/R1m/R2, old OpenAI answer path deleted; C2: 40 golden questions, validator PASS, owner-approved) done. Details per task in [docs/STATUS.md](docs/STATUS.md).
-6. **Commits on `main`:** `a6472fb` initial · `7d15fa5` rename · `456b4f4` Step 0 (tag `step-0`) · `9f2b7c7` Wave 0 · `4cac2e6` Wave A · `f4129a7` Wave B. All pushed.
+6. **Commits on `main`:** `a6472fb` initial · `7d15fa5` rename · `456b4f4` Step 0 (tag `step-0`) · `9f2b7c7` Wave 0 · `4cac2e6` Wave A · `f4129a7` Wave B · `0a07731` Wave C. All pushed.
 
-**Not measured yet:** retrieval and answer quality on the papers (Wave D; the golden set is ready and approved). The paper collection exists in Qdrant (indexed by C1 for $0.00606; a second run cost $0.00).
+**Not measured yet:** retrieval and answer quality on the papers (Wave D; the golden set is ready and approved). The paper collection exists in Qdrant (indexed by C1 for $0.00606; a second run cost $0.00). Total spend so far: $0.006065.
 
 ## Closing a wave (coordinator terminal)
 
@@ -110,7 +110,7 @@ When the parallel terminals of a wave report done, one terminal (the coordinator
 | Embeddings | OpenAI `text-embedding-3-small`, 1536-d (Q3, whether to use `-large`, is still open) |
 | Answer model | Ollama `qwen3.5:9b-q4_K_M`, `think: false`. Measured 18.29 tok/s, memory pressure green (Q1 settled) |
 | Judge model | Ollama `gemma4:12b-it-qat`: a different family from the generator and larger than it. Measured 13.45 tok/s, memory pressure briefly yellow (Q2 settled). Fallback `gemma4:e4b-it-qat` if pressure stays yellow during the first Step 1 judge run |
-| Vector DB | Qdrant Cloud free tier, existing cluster (confirmed active), server v1.20.3: native RRF with `k`, weighted RRF and server-side BM25 all available |
+| Vector DB | Qdrant Cloud free tier, existing cluster (confirmed active), server v1.20.3: native RRF with `k`, weighted RRF and server-side BM25 all available. The old `items` and `testData` collections stay (owner, 2026-12-16): never delete them unless asked |
 | Corpus | 20 arXiv papers about RAG (listed in PRD §7.2); PDFs stay out of git |
 | Out of scope | RAGFlow, a TypeScript migration, deployment, demo video, blog |
 | Delivery | 4 steps (PRD §9). About 12–13 h in total, so Steps 3–4 may carry over to the next day |
@@ -118,6 +118,8 @@ When the parallel terminals of a wave report done, one terminal (the coordinator
 | Chunking | `section_v1`: paragraphs labelled with their section heading, 150–1,500 chars, no overlap, references cut, appendices kept, page spans and char offsets per chunk. Fixed-size CH2/CH3 only as stretch comparisons |
 | Docs | No separate database or API design docs: the Qdrant data model is in SYSTEM_DESIGN §4/§9, and API error shapes, status codes and examples get added to SYSTEM_DESIGN §8 in Step 3 |
 | Memory | One Ollama model loaded at a time; close Chrome during judge runs; unload idle models |
+| Score thresholds | Still the bio values (BM25 5.5, dense 0.25). Measured on dev + off-topic probes: suggest BM25 ≈ 11, dense ≈ 0.30 (STATUS Known issues). Wave D tunes them on **dev only** (never test) and marks them "tuned on dev, <runId>" |
+| Refusal test question | Off-topic questions such as sourdough baking, not "What is the capital of France?": GraphRAG's appendix F.2 answers that one ("Paris") |
 | Golden set gate | The eval refuses to run until all 40 questions are owner-approved (`--min-reviewed`, `GOLDEN_MIN_REVIEWED = 40`). A4's strict schema rules kept (cross-paper ≥ 2 papers, key facts + quote, unknown fields rejected) |
 
 **Open:** whether the demo stays a fixed set of 20 papers or the UI gets PDF upload (the tagline suggests "any documents"). The remaining open questions are in PRD §12.
