@@ -2,7 +2,7 @@
 
 Running log of what is done, what is not done, and known issues, per step of the plan in [PRD.md](PRD.md) §9.
 
-**Last updated: 2026-12-15.**
+**Last updated: 2026-12-16.**
 
 ## Step 0: owner prerequisites
 
@@ -47,7 +47,7 @@ Run as waves of parallel tasks: [STEP1_PLAN.md](STEP1_PLAN.md).
 | A | A1 Dataset · A2 Embeddings + spend · A3 LLM + answer contract · A4 Eval metrics | ✅ 2026-12-15 |
 | B | B1 PDF ingest · B2 Judge + generation checks | ✅ 2026-12-16 |
 | C | C1 Integration · C2 Golden set | ✅ 2026-12-16 |
-| D | Baseline eval run | Not started |
+| D | Baseline eval run | ✅ 2026-12-16 (awaiting owner check of 5 answers, then commit + tag `step-1`) |
 
 ### Wave 0 (1.0 Foundation): done
 
@@ -113,9 +113,55 @@ Coordinator follow-ups (files no Wave C task owns): `buildContext.js` lost its d
 | Unanswerable kinds | ✅ out of corpus 3, missing detail 3, false premise 1, off topic 1 (PRD 4 : 4 : 2 : 2 scaled) |
 | Coverage | ✅ evidence from all 20 papers; each cross-paper question uses 2 papers; difficulty easy 13 / med 16 / hard 11 |
 
+### Wave D (baseline eval run): done (2026-12-16)
+
+New `src/papertrail/eval/run.js` (`npm run eval`) and `src/papertrail/eval/report.js` (`npm run report`). Before the first networked run, an adversarial review (3 reviewers, each checked by a verifier) found 0 high, 1 medium and 6 low issues; all 7 were fixed. The medium one: an Ollama HTTP 500 on one judge item would have aborted the judge phase without saving anything.
+
+- **Gate:** every invocation first runs `validateGolden()` in full mode with `minReviewed: GOLDEN_MIN_REVIEWED` (40) and refuses to start if it fails (tested: 39/40 reviewed → refused).
+- **Phases:** `retrieve` (per config), `generate` (the real `ask()`, replaying the stored retrieval through a replay Qdrant client, so only Ollama is called; the ranked list must equal the scored one), `judge` (unloads every other model first; rebuilds the exact context and checks its sha256). One model in memory at a time; each LLM phase unloads its model at the end. Gen/judge caches in `.cache/gen.jsonl` and `.cache/judge.jsonl`, keyed on model digest, rendered prompt, options, prompt version and schema. Item failures are recorded and counted; only "Ollama not reachable" or "model not pulled" stops a run. Memory pressure (kernel level, free %, swap) is sampled every 5 s during the LLM phases.
+- **Outputs:** `results/<date>-<split>-<hash>/summary.json`, `per_question.jsonl`, `results.md` (committed; chunk ids, scores, grades, answers and judge JSON, no chunk text, no local paths). Phase files go in `results/<runId>/tmp/` (gitignored). `summary.json` holds every PRD C6 field (golden version + sha256 + validation result, split, n_ret, n_gen, full configs + configHash, model tags + Ollama digests, prompt versions, chunker, unpdf version, Node 26.8.1, Ollama 0.40.22, hardware). `results.md` adds paired-bootstrap CIs against R2 (10,000 resamples, fixed seed).
+- **Guards:** `--phase tune` and threshold overrides refuse `--split test`. Phase files record the golden sha256 and the upstream run they came from, so stale phases are never mixed into a summary.
+
+**Threshold tuning (dev only, never test):** `npm run eval -- --phase tune --split dev` → `results/2026-12-16-dev-tune-a063672d/tuning.md`. One threshold-free R2 retrieval per dev question plus 8 invented off-topic probes, then an exact offline sweep. Thresholds only filter a top-20 list, and the dev run with the chosen values reproduced the simulated row exactly for R0, R1m and R2.
+
+| | BM25 | Dense |
+|---|---|---|
+| Lowest best-gold-chunk score, 8 answerable dev questions | 12.05 | 0.449 |
+| Gold chunks of multi-span questions that fall below 11 | 8.17 (q028), 8.36 / 8.70 (q027), 10.16 (q011) | none |
+| Off-topic probes, top score (7 probes; World Cup probe excluded) | 6.8 – 10.5 | ≤ 0.278 |
+| **Chosen** | **8.0** (was 5.5) | **0.30** (was 0.25) |
+
+- **Dense 0.30:** every value from 0.20 to 0.43 gives the same dev metrics; it confirms the suggestion.
+- **BM25:** the suggested ≈ 11 was **not** confirmed. It refuses all 7 probes before the LLM, but cuts 3 secondary gold chunks (R1m EvR@20 0.927 → 0.708, R2 EvR@5 0.625 → 0.594, R2 nDCG@10 0.487 → 0.436). The earlier measurement looked only at each question's best gold chunk. Probe and gold scores interleave, so no value does both. **Owner chose 8.0** (2026-12-16): every dev metric of R0, R1m and R2 stays at its threshold-free value; 4/7 probes are refused before the LLM, and the LLM refuses the other 3 itself.
+- Both values carry "tuned on dev, 2026-12-16-dev-tune-a063672d" in `config.js`.
+- **Out-of-ownership change (owner-approved):** `npm run eval:bm25` used `BM25_MIN_SCORE` through `retrieveLegacyBM25()`'s default and fell to 5/12, 7/12 at 8.0. New `LEGACY_BM25_MIN_SCORE = 5.5` in `config.js`, now the default of `retrieveLegacyBM25()` in `retrieval/bm25Memory.js` (2 lines). The bio numbers are back to 7/12, 11/12.
+
+**Baseline results, test split** (`results/2026-12-16-test-19ebdbff/`, n_ret = 24, n_gen = 30):
+
+| Config | hit@1 | hit@5 | EvR@5 | EvR@20 | MRR@10 | nDCG@10 | Retr. p50/p95 (ms) |
+|---|---|---|---|---|---|---|---|
+| R0 dense | 0.375 | 0.833 | 0.619 | 0.754 | 0.557 | 0.482 | 393 / 823 |
+| R1m BM25 | 0.458 | 0.667 | 0.481 | 0.771 | 0.568 | 0.470 | 0 / 1 |
+| R2 RRF | 0.500 | 0.708 | 0.535 | 0.792 | 0.616 | 0.537 | 244 / 247 |
+
+- Paired bootstrap against R2: R0 is **better on EvR@5** (+0.083, CI [0.007, 0.181], 4 wins / 19 ties / 1 loss). Every other delta's CI includes 0. Fusing BM25 into the top 5 does not help on this set; Step 2's reranker is the place to recover it.
+- **R2 generation** (`qwen3.5:9b-q4_K_M`, 30/30, 0 failed): citation validity 100%, citation presence 95.8%, gold cited 70.8%, correct refusal 6/6 (100%), false refusal 0/24, answer tokens mean 65 / median 56, prompt 1,790 tokens on average, E2E p50 13.0 s / p95 18.0 s (eval run, not the latency pass). The thresholds refused no test question before the LLM; all 6 unanswerable refusals came from the LLM.
+- **R2 judge** (`gemma4:12b-it-qat`, 48 calls, 23 min): faithfulness **0.983** (fully faithful 91.7%, n = 24), correctness **0.604** (n = 24), relevance 2.00, **judge_error 0**, failed items 0.
+- **Memory pressure:** generate phase (qwen) yellow 59/81 samples, min free 17%, swap 1.6 → 5.0 GB. **Judge phase (12B) yellow 261/278 samples (94%), min free 12%, swap 2.9 GB → peak 12.5 GB.** Chrome was not running. See Known issues: the e4b fallback trigger was met.
+
+| Check | Result |
+|---|---|
+| A1.10 | ✅ `summary.json` has the MUST retrieval metrics for R0, R1m and R2, the deterministic checks plus faithfulness and correctness for R2, n_ret 24, n_gen 30 and judge_error 0; `npm run report` renders `results.md` (test and dev runs) |
+| A1.12 | ✅ `npm run typecheck` exit 0; `npm run eval:bm25` hit@1 7/12, hit@5 11/12 (off-topic 0 / 0 / 1); `typescript` in devDependencies |
+| A1.13 | ✅ `npm run spend` $0.00608 in total (query embeddings for the whole wave: $0.000015) |
+| A1.14 | ✅ `grep -n 'tuned on dev'` matches both `DENSE_SCORE_THRESHOLD` (line 235) and `BM25_MIN_SCORE` (line 250) |
+| Tests | `npm test` 444 passed, 4 skipped (unchanged: D owns no test files; the runner was checked with scratch smoke tests using fake LLMs and a 2-question real-qwen run) |
+
 ## Not done
 
-- Step 1: Wave D (baseline eval run).
+- Owner check of 5 random `per_question.jsonl` answers; then the Step 1 commit (`feat: paper corpus, Ollama generation, golden set and baseline evaluation`) and tag `step-1`.
+- Unit tests for `eval/run.js` and `eval/report.js`: D owns no test file. The pure helpers (`percentile`, `sweepThresholds`, `pairedBootstrap`, `summarizeMemory`, `toLocalPayloads`, `planSteps`, `parseArgs`) are exported and ready for a `test/evalRun.test.js` if the owner wants one.
+- The warm re-run claim (whole eval in under 2 min at $0.00) was not timed: re-running generate/judge would overwrite the recorded memory samples of the real run.
 
 ## Decisions taken during Wave B
 
@@ -124,7 +170,7 @@ Coordinator follow-ups (files no Wave C task owns): `buildContext.js` lost its d
 
 ## Known issues
 
-- **Score thresholds are still the bio-corpus values** (`DENSE_SCORE_THRESHOLD` 0.25, `BM25_MIN_SCORE` 5.5). On the papers they let off-topic questions reach the LLM; the LLM then refuses correctly, at ~10 s instead of ~1 s. Wave D tunes both on the dev split. **Starting point for D** (coordinator measurement, 2026-12-16, dev split only plus 6 invented off-topic probes; no test questions used; $0.0000049):
+- **Resolved in Wave D (kept for the record): score thresholds were the bio-corpus values** (`DENSE_SCORE_THRESHOLD` 0.25, `BM25_MIN_SCORE` 5.5). Now 0.30 and 8.0, tuned on dev (see Wave D; the ≈ 11 below was not confirmed). On the papers they let off-topic questions reach the LLM; the LLM then refuses correctly, at ~10 s instead of ~1 s. Wave D tunes both on the dev split. **Starting point for D** (coordinator measurement, 2026-12-16, dev split only plus 6 invented off-topic probes; no test questions used; $0.0000049):
 
   | | BM25: best correct chunk | BM25: top score | Dense: best correct chunk | Dense: top cosine |
   |---|---|---|---|---|
@@ -144,4 +190,9 @@ Coordinator follow-ups (files no Wave C task owns): `buildContext.js` lost its d
 - **Reserve paper titles are unverified.** The 3 reserves (ColBERT, C-Pack, Adaptive-RAG) have titles from memory, not from the PRD or arXiv. The download ran without `--refresh-meta`. They only matter if a reserve replaces a paper; in that case run `npm run data:download -- --refresh-meta --meta-only` first (1 arXiv request).
 
 - **`npm audit`: 2 vulnerabilities (1 high, 1 moderate) in `undici`**, pulled in by `@qdrant/js-client-rest` ≥ 1.19. They predate Step 1. The only automatic fix downgrades the Qdrant client to 1.18 (breaking), so it was not applied. Re-check when a newer Qdrant client ships. Exposure is low: the client only talks to our own Qdrant cluster.
+- **Judge fallback trigger met (Wave D, 2026-12-16): the owner decides.** During the first real judge run, `gemma4:12b-it-qat` kept memory pressure yellow for 94% of 278 samples, free memory fell to 12% and swap peaked at 12.5 GB (Chrome not running). The rule below says to switch to `gemma4:e4b-it-qat`, which is not pulled (~6.1 GB download, network: needs approval). The 12B judgments are complete and valid: temperature 0 and a fixed seed, so swapping slowed the run (~90 s per item) but does not change outputs. Options: keep the 12B baseline and use e4b for Step 2 judge runs (then re-judge R2 with e4b, so rows compare under one judge), or lower the judge's `num_ctx`. Generation with qwen alone was also yellow 73% of the time. **Lowering `num_ctx` does not help** (coordinator, 2026-12-16): with a 2,616-token prompt, Ollama's resident memory was 8,317–8,624 MB at `num_ctx` 8192 and 8,544–8,546 MB at 4096, and free memory 24–27% vs 29–30%. That is under 100 MB on 8.5 GB: Gemma 4's sliding-window attention keeps its KV cache small, so the weights are what fill memory. The owner set `JUDGE_OPTIONS.num_ctx` to **4096** anyway (2026-12-16); the largest judge call (2,799 prompt + 490 output tokens) fits. The 12B judge stays. **The Step 1 baseline was judged at 8192**: re-judge R2 at 4096 at the start of Step 2 (local, free, about 20 min) so every row of the ablation table uses the same judge settings.
+- **Soft refusals are not detected** (Wave D). For q005 qwen wrote "the context does not specify…" instead of the exact refusal sentence, so it counts as an answer without a citation (the 1 miss in citation presence), not as a refusal. Its retrieval had no gold chunk in the top 5.
+- **"Gold cited" undercounts when another passage states the same fact** (Wave D). q012 is correct (8,192 tokens) and cites the M3 abstract, but relevance comes only from the golden quote's span elsewhere in the paper, so it counts as not gold-cited.
+- **The judge looks lenient** (faithfulness 0.983; 22 of 24 answers fully faithful). It has not been canary-tested (J6) or human spot-checked (J7), so only relative comparisons hold.
+- **`per_question.jsonl` is large** (659 KB for the test run): each line keeps the ranked list plus both raw retriever lists. Fine to commit; trim the raw lists if size matters.
 - **Judge memory headroom is thin.** Memory pressure went yellow for a few seconds during the `gemma4:12b-it-qat` test. Real judge runs use `num_ctx: 8192`, which needs more memory than this short test did. During the eval: one model loaded at a time (`keep_alive: 0`, `OLLAMA_MAX_LOADED_MODELS=1`), Chrome and other heavy apps closed. If pressure stays yellow or red, or the Mac starts swapping, during the first Step 1 judge run, switch the judge to `gemma4:e4b-it-qat` (6.1 GB) and disclose the smaller judge in the README.

@@ -1,4 +1,4 @@
-import {BM25_B, BM25_K1, BM25_MIN_SCORE, BM25_TOP_K, DOCUMENTS, PDF_DIR} from "../config.js";
+import {BM25_B, BM25_K1, BM25_MIN_SCORE, BM25_TOP_K, DOCUMENTS, LEGACY_BM25_MIN_SCORE, PDF_DIR} from "../config.js";
 import {loadDocument} from "../loadDocument.js";
 import {loadPaperChunks, prepareChunks} from "../prepareChunks.js";
 import {loadPapers} from "../ingest/manifest.js";
@@ -180,9 +180,9 @@ export function getLegacyBM25Index() {
  * BM25 keyword search over the 4-bio fixtures (same signature the old retrieveBM25 had).
  * @param {string} query
  * @param {number} [topK=BM25_TOP_K]
- * @param {number} [minScore=BM25_MIN_SCORE]
+ * @param {number} [minScore=LEGACY_BM25_MIN_SCORE] - Bio-calibrated; the papers use BM25_MIN_SCORE.
  * @returns {Promise<RankedResult[]>} payload is a LegacyChunkPayload; chunkId is "filePath#paragraphIndex".
  */
-export async function retrieveLegacyBM25(query, topK = BM25_TOP_K, minScore = BM25_MIN_SCORE) {
+export async function retrieveLegacyBM25(query, topK = BM25_TOP_K, minScore = LEGACY_BM25_MIN_SCORE) {
     return scoreBM25(await getLegacyBM25Index(), query, topK, minScore);
 }

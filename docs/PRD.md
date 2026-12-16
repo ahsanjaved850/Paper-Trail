@@ -893,7 +893,7 @@ The generator MUST return JSON `{answer, citations: [n...]}`, with `[n]` inline 
 2. **Call 2** (reference + answer, no context): label each key fact `present` / `partially` / `absent` / `contradicted`. **Correctness** = (present + 0.5·partially) / number of key facts; any contradiction scores 0.
 3. **Call 3 (STRETCH):** simplified ALCE citation precision and recall. For each (sentence, cited chunk) pair, does the chunk support the sentence? The README labels it as simplified ([Gao et al. 2023](https://arxiv.org/abs/2305.14627)).
 
-Judge settings: `temperature 0`, `seed 7`, `num_ctx 8192`, `think: false`. The schema is passed in `format` **and** in the prompt, with `reasoning` as the first field. The run asserts `prompt_eval_count < num_ctx`, so a truncated item fails instead of being scored. An invalid JSON reply is retried once; if it fails again, the item gets `judge_error`, is **left out of that metric**, and the error count is reported. A failure is never scored as 0.
+Judge settings: `temperature 0`, `seed 7`, `num_ctx 4096` (8192 for the Step 1 baseline run; the largest judge call is about 3.3k tokens), `think: false`. The schema is passed in `format` **and** in the prompt, with `reasoning` as the first field. The run asserts `prompt_eval_count < num_ctx`, so a truncated item fails instead of being scored. An invalid JSON reply is retried once; if it fails again, the item gets `judge_error`, is **left out of that metric**, and the error count is reported. A failure is never scored as 0.
 
 ### 14.4 Judge bias mitigation
 

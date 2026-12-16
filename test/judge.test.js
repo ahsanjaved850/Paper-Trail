@@ -230,7 +230,7 @@ describe("judge retry through the real Ollama provider (mocked client)", () => {
         expect(r).toMatchObject({status: "ok", faithfulness: 0.5});
         const sent = client.chat.mock.calls[0][0];
         expect(sent.format.properties.reasoning).toEqual({type: "string"});
-        expect(sent.options).toMatchObject({temperature: 0, seed: 7, num_ctx: 8192});
+        expect(sent.options).toMatchObject({temperature: 0, seed: 7, num_ctx: 4096});
         expect(sent.think).toBe(false);
     });
 

@@ -25,7 +25,7 @@ npm run index -- --yes       # PAID + network: embed (cached after the first run
 npm run ask -- "<question>" [--config R0|R1m|R2] [--json]   # PAID (tiny) + network + local Ollama
 ```
 
-Also working: `npm run data:download` (network: arXiv; re-runs make 0 requests), `npm run spend` (ledger total), `npm run eval:validate [-- --schema-only] [--min-reviewed 40]`, `npm run ingest:stats` (offline: PDFs → `data/text/`, chunk stats, embedding cost estimate). Not written yet: `eval` and `report` (D). Run `node --check <file>` for a quick syntax check.
+Also working: `npm run data:download` (network: arXiv; re-runs make 0 requests), `npm run spend` (ledger total), `npm run eval:validate [-- --schema-only] [--min-reviewed 40]`, `npm run ingest:stats` (offline: PDFs → `data/text/`, chunk stats, embedding cost estimate), `npm run eval -- --config <R0|R1m|R2> --split <dev|test> [--phase retrieve|generate|judge|tune]` (retrieve is networked and makes tiny paid calls, cached after the first run; generate and judge run on local Ollama only; `tune` and threshold overrides refuse `--split test`), and `npm run report` (renders `results/<runId>/results.md`). Run `node --check <file>` for a quick syntax check.
 
 ## Stack
 
@@ -68,14 +68,14 @@ docs/STEP1_PLAN.md      Step 1 split into waves of parallel tasks, with the file
 The paper pipeline since C1 (full design in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md)):
 
 - **Indexing** (`index.js`, manifest-driven): PDF → `cleanPdfText` → `chunkPaper` (`section_v1`) → embed through the cache and spend guard → `qdrantStore`: per paper, delete its points, then upsert in batches of ≤ 256. Collection `rag_papers__te3s_1536__section_v1__dense` (named `dense` vector, cosine; model, dim and chunker are checked on every reuse). 20 papers → 1,091 points.
-- **Querying** (`pipeline.ask`): Ollama `health()` first → retrieve per config (R0 dense only, R1m in-memory BM25 only, R2 hybrid, defined in `pipeline.js` `RETRIEVAL_CONFIGS`: dense top 20 with cosine ≥ 0.25 plus in-memory BM25 top 20 with score ≥ 5.5, RRF k = 60) → if nothing passes the thresholds, refuse **without** calling the LLM → `buildContext(top 5)` → `generate` (qwen, JSON) → `citations` → `{answer, citations, refused, ranked, trace}`. The refusal is exactly `REFUSAL_SENTENCE`.
+- **Querying** (`pipeline.ask`): Ollama `health()` first → retrieve per config (R0 dense only, R1m in-memory BM25 only, R2 hybrid, defined in `pipeline.js` `RETRIEVAL_CONFIGS`: dense top 20 with cosine ≥ 0.30 plus in-memory BM25 top 20 with score > 8.0, RRF k = 60) → if nothing passes the thresholds, refuse **without** calling the LLM → `buildContext(top 5)` → `generate` (qwen, JSON) → `citations` → `{answer, citations, refused, ranked, trace}`. The refusal is exactly `REFUSAL_SENTENCE`.
 - **One chunk list feeds both retrievers.** Dense and BM25 both get their chunks from `loadPaperChunks()`, and RRF matches results by `chunkId`. Never chunk differently for one side.
 - **Point ids are content hashes:** `chunkId` = sha256(paperId | chunker | text) as a UUID. Same text, same id; the per-paper delete before upsert removes stale chunks, so no manual collection delete is needed when chunking changes.
 - **`searchText`** is `"Title — Section: text"` (title from the manifest), used for embedding and BM25. The payload (no searchText) holds `chunkId, paperId, arxivId, title, year, section, pageStart, pageEnd, charStart, charEnd, text, chunkerVersion`.
 - **The bios** in `src/docs/` are only an offline fixture for `eval:bm25` (`.txt` mode, `filePath#paragraphIndex` ids); its numbers must stay hit@1 7/12, hit@5 11/12.
 - **Paths come from `import.meta.url`, never `process.cwd()`.** Scripts work from any folder.
 - **Env and clients are lazy.** Importing modules must not need keys, so BM25 and the eval run without `.env`.
-- The BM25 index is built once per process (about 1.7 s for the papers; counted in total time, not in the retrieve timing). `BM25_MIN_SCORE` and `DENSE_SCORE_THRESHOLD` still carry the bio-corpus values: Wave D re-tunes them on the dev split.
+- The BM25 index is built once per process (about 1.7 s for the papers; counted in total time, not in the retrieve timing). `BM25_MIN_SCORE` (8.0) and `DENSE_SCORE_THRESHOLD` (0.30) were tuned on the dev split in Wave D (`results/2026-12-16-dev-tune-a063672d/`). The bio fixture keeps its own `LEGACY_BM25_MIN_SCORE` (5.5). Re-tune on dev only, never on test, when the corpus, chunker or golden set changes.
 
 ## Work done so far
 
@@ -90,7 +90,9 @@ The paper pipeline since C1 (full design in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_
 5. **Step 1, Wave 0** (foundation: deps, config, env, `types.js`, normaliser) and **Wave A** (A1 dataset + 20 PDFs downloaded, A2 embeddings/cache/spend, A3 Ollama provider, A4 eval metrics) done and verified. **Wave B** (B1 PDF ingest + `section_v1` chunking: 1,091 chunks, embedding ≈ $0.006; B2 judge + generation checks, real gemma judge verified without swapping) done and verified. **Wave C** (C1 integration: manifest-driven index into Qdrant for $0.00606, `pipeline.ask()` with R0/R1m/R2, old OpenAI answer path deleted; C2: 40 golden questions, validator PASS, owner-approved) done. Details per task in [docs/STATUS.md](docs/STATUS.md).
 6. **Commits on `main`:** `a6472fb` initial · `7d15fa5` rename · `456b4f4` Step 0 (tag `step-0`) · `9f2b7c7` Wave 0 · `4cac2e6` Wave A · `f4129a7` Wave B · `0a07731` Wave C. All pushed.
 
-**Not measured yet:** retrieval and answer quality on the papers (Wave D; the golden set is ready and approved). The paper collection exists in Qdrant (indexed by C1 for $0.00606; a second run cost $0.00). Total spend so far: $0.006065.
+7. **Step 1, Wave D** (2026-12-16): `eval/run.js` and `eval/report.js`. Thresholds tuned on dev (dense 0.30; BM25 8.0, chosen by the owner over 11, which cut 3 dev gold chunks). Test baseline in `results/2026-12-16-test-19ebdbff/`, n_ret 24, n_gen 30: EvR@5 R0 0.619 / R1m 0.481 / R2 0.535. R0 beats R2 on EvR@5 (paired-bootstrap CI excludes 0); no other difference is clear. R2 answers: citation validity 100%, gold cited 70.8%, 6/6 unanswerable refused, 0/24 false refusals, faithfulness 0.983, correctness 0.604, 0 judge errors, E2E p50 13 s.
+
+**Total spend so far:** $0.00608. The judge phase kept memory pressure yellow for 94% of the run (swap peaked at 12.5 GB). Whether to keep the 12B judge is open (STATUS Known issues).
 
 ## Closing a wave (coordinator terminal)
 
@@ -109,7 +111,7 @@ When the parallel terminals of a wave report done, one terminal (the coordinator
 |---|---|
 | Embeddings | OpenAI `text-embedding-3-small`, 1536-d (Q3, whether to use `-large`, is still open) |
 | Answer model | Ollama `qwen3.5:9b-q4_K_M`, `think: false`. Measured 18.29 tok/s, memory pressure green (Q1 settled) |
-| Judge model | Ollama `gemma4:12b-it-qat`: a different family from the generator and larger than it. Measured 13.45 tok/s, memory pressure briefly yellow (Q2 settled). Fallback `gemma4:e4b-it-qat` if pressure stays yellow during the first Step 1 judge run |
+| Judge model | Ollama `gemma4:12b-it-qat`: a different family from the generator and larger than it. Measured 13.45 tok/s, memory pressure briefly yellow (Q2 settled). Kept after Wave D, although pressure stayed yellow for 94% of the judge run (deterministic, so it only slows the run). `num_ctx` 4096 (owner, 2026-12-16; the baseline was judged at 8192, so re-judge R2 at the start of Step 2). Fallback `gemma4:e4b-it-qat` (not pulled) only if judge runs get too slow |
 | Vector DB | Qdrant Cloud free tier, existing cluster (confirmed active), server v1.20.3: native RRF with `k`, weighted RRF and server-side BM25 all available. The old `items` and `testData` collections stay (owner, 2026-12-16): never delete them unless asked |
 | Corpus | 20 arXiv papers about RAG (listed in PRD §7.2); PDFs stay out of git |
 | Out of scope | RAGFlow, a TypeScript migration, deployment, demo video, blog |
@@ -118,7 +120,7 @@ When the parallel terminals of a wave report done, one terminal (the coordinator
 | Chunking | `section_v1`: paragraphs labelled with their section heading, 150–1,500 chars, no overlap, references cut, appendices kept, page spans and char offsets per chunk. Fixed-size CH2/CH3 only as stretch comparisons |
 | Docs | No separate database or API design docs: the Qdrant data model is in SYSTEM_DESIGN §4/§9, and API error shapes, status codes and examples get added to SYSTEM_DESIGN §8 in Step 3 |
 | Memory | One Ollama model loaded at a time; close Chrome during judge runs; unload idle models |
-| Score thresholds | Still the bio values (BM25 5.5, dense 0.25). Measured on dev + off-topic probes: suggest BM25 ≈ 11, dense ≈ 0.30 (STATUS Known issues). Wave D tunes them on **dev only** (never test) and marks them "tuned on dev, <runId>" |
+| Score thresholds | Dense 0.30, BM25 8.0: "tuned on dev, 2026-12-16-dev-tune-a063672d". The owner chose BM25 8.0 over 11 because 8.0 keeps every dev gold chunk; 3 of the 7 off-topic probes still reach the LLM, which refuses them. Tune on **dev only**, never test |
 | Refusal test question | Off-topic questions such as sourdough baking, not "What is the capital of France?": GraphRAG's appendix F.2 answers that one ("Paris") |
 | Golden set gate | The eval refuses to run until all 40 questions are owner-approved (`--min-reviewed`, `GOLDEN_MIN_REVIEWED = 40`). A4's strict schema rules kept (cross-paper ≥ 2 papers, key facts + quote, unknown fields rejected) |
 
@@ -127,7 +129,7 @@ When the parallel terminals of a wave report done, one terminal (the coordinator
 ## Next steps
 
 - **Step 0: done.** Committed as `456b4f4`, tagged `step-0` and pushed. Details in [docs/STATUS.md](docs/STATUS.md).
-- **Step 1:** Ollama answers, the PDF dataset, a golden test set, the full baseline eval (PRD §9, Step 1). Run it as the waves in [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md): 0 (foundation) → A (4 parallel tasks) → B (2) → C (2) → D (eval run), with a commit after each verified wave. **Waves 0, A, B and C are done** (papers indexed in Qdrant, `ask` works, 40 owner-approved golden questions in `data/eval/golden.v1.json`); Wave D (baseline eval run, one terminal) is next.
+- **Step 1:** Ollama answers, the PDF dataset, a golden test set, the full baseline eval (PRD §9, Step 1). Run it as the waves in [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md): 0 (foundation) → A (4 parallel tasks) → B (2) → C (2) → D (eval run), with a commit after each verified wave. **All waves are done** (0, A, B, C, D): papers indexed in Qdrant, `ask` works, 40 owner-approved golden questions, baseline measured. Left: the owner checks 5 answers, then the Step 1 commit and tag `step-1`.
 - **Steps 2–4:** retrieval upgrades and ablation table → API and UI → presentation.
 
 Each step in PRD §9 has MUST/SHOULD/STRETCH items, acceptance checks you can run, and its own commit.

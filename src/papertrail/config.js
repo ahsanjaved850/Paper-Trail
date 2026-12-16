@@ -160,8 +160,13 @@ export const JUDGE_FALLBACK_MODEL = "gemma4:e4b-it-qat";
 export const LLM_THINK = false;
 /** Generation options for answers (PRD §5.3). num_ctx is explicit because Ollama's default may truncate. */
 export const LLM_OPTIONS = Object.freeze({temperature: 0, seed: 42, num_ctx: 8192, num_predict: 512});
-/** Judge options (PRD §14.3). num_predict is higher: the judge lists claims with reasoning. */
-export const JUDGE_OPTIONS = Object.freeze({temperature: 0, seed: 7, num_ctx: 8192, num_predict: 1024});
+/**
+ * Judge options (PRD §14.3). num_predict is higher: the judge lists claims with reasoning.
+ * num_ctx 4096 (owner, 2026-12-16; was 8192 for the Step 1 baseline): the largest judge call in
+ * 2026-12-16-test-19ebdbff was 2,799 prompt + 490 output tokens. A prompt that fills num_ctx gives judge_error,
+ * never a score. Measured memory saving: under 100 MB (Gemma 4's sliding-window KV cache is small).
+ */
+export const JUDGE_OPTIONS = Object.freeze({temperature: 0, seed: 7, num_ctx: 4096, num_predict: 1024});
 /** Per-call timeout; a timed-out eval item fails with an error instead of hanging the run. */
 export const LLM_TIMEOUT_MS = 120_000;
 /** How long Ollama keeps a model loaded after a call. Eval phases pass 0 to unload before switching models. */
@@ -225,26 +230,35 @@ export const BM25_K1 = 1.2;
 export const BM25_B = 0.75;
 
 export const DENSE_TOP_K = 20; // results from Qdrant vector search
-// Minimum cosine similarity for a dense result. With text-embedding-3-small, relevant passages often score
-// only around 0.3-0.6, so a threshold of 0.5 could silently drop every result. 0.25 only removes clearly
-// unrelated chunks. This is a conservative guess, not a measured value: log the scores Qdrant returns for
-// real questions (relevant and off-topic) and tune it from those.
-// To re-tune on the dev split in Step 1 (wave D).
-export const DENSE_SCORE_THRESHOLD = 0.25;
+// Minimum cosine similarity for a dense result. Tuned on dev, 2026-12-16-dev-tune-a063672d
+// (results/2026-12-16-dev-tune-a063672d/tuning.md; dev split + 8 invented off-topic probes, never test):
+//   - lowest best-gold-chunk cosine over the 8 answerable dev questions: 0.449 (q028);
+//   - highest top cosine over the 7 off-topic probes: 0.278 (the World Cup probe, whose words are in the
+//     corpus, reaches 0.308 and is left to the LLM's refusal).
+// Every value from 0.20 to 0.43 gives the same dev metrics; 0.30 sits in the gap and stops every off-topic
+// probe on the dense side. Was 0.25 (a guess from the bio corpus).
+export const DENSE_SCORE_THRESHOLD = 0.30; // tuned on dev, 2026-12-16-dev-tune-a063672d
 export const BM25_TOP_K = 20; // results from BM25 keyword search
-// Minimum BM25 score for a keyword result. Without it BM25 returns any chunk that shares a single word with
-// the query, so "What is the capital of France?" got 10 "results" (via "Hydrazine Capital" and one mention of
-// France). Calibrated on the 4-bio corpus:
-//   - the correct chunk for each eval question scores 7.2 or more;
-//   - off-topic questions mostly top out at 4.5-5.7 (France: 5.3), a few go higher ("Who won the 2018 FIFA
-//     World Cup?": 6.8, because "won" and "2018" really are in the docs).
-// The repo's `npm run eval:bm25` has 12 answerable and 3 off-topic questions (an earlier version of this
-// comment said 12 off-topic). At 5.5, France returns nothing, 1 of the 3 off-topic questions still returns a
-// result ("boiling point", 5.70), and no eval hit is lost. The gap is narrow and BM25 scores have no fixed
-// scale (they change with the corpus and the query length). Calibrated on bios, not papers: re-tune on the
-// dev split in Step 1 (wave D). Dense retrieval and the refusal rule still handle what slips through.
+// Minimum BM25 score for a keyword result (chunks scoring at or below it are dropped). Without it BM25
+// returns any chunk that shares a single word with the query. Tuned on dev, 2026-12-16-dev-tune-a063672d
+// (results/2026-12-16-dev-tune-a063672d/tuning.md; dev split + 8 invented off-topic probes, never test):
+//   - 8.0 keeps every dev metric of R0, R1m and R2 at its threshold-free value; the first gold chunk lost
+//     above it scores 8.17 (q028), then 8.36 / 8.70 (q027) and 10.16 (q011): secondary evidence spans of
+//     multi-span questions;
+//   - off-topic probes top out at 6.8-10.5, interleaved with those gold chunks, so no value both keeps every
+//     dev gold chunk and stops every probe. At 8.0 the probes scoring 8.4, 8.6 and 10.5 still reach the LLM,
+//     which refuses them (~10 s instead of ~1 s). The suggested 11 stopped all of them but cut 3 gold chunks
+//     (R1m EvR@20 0.927 -> 0.708, R2 EvR@5 0.625 -> 0.594); owner chose 8.0 (2026-12-16).
+// The margin to the nearest gold chunk is thin, and BM25 scores grow with query length: re-check when the
+// corpus, chunker or golden set changes. Was 5.5 (bio corpus), which now lives on as LEGACY_BM25_MIN_SCORE.
 // Set it to 0 to keep every chunk that matches a query word.
-export const BM25_MIN_SCORE = 5.5;
+export const BM25_MIN_SCORE = 8.0; // tuned on dev, 2026-12-16-dev-tune-a063672d
+/**
+ * BM25 min score for the 4-bio fixture of `npm run eval:bm25` only (retrieveLegacyBM25). Calibrated on the
+ * bios: every eval question's correct chunk scores >= 7.2, off-topic questions top out at 4.5-5.7, so 5.5
+ * keeps hit@1 7/12 and hit@5 11/12. Kept apart from BM25_MIN_SCORE, which is tuned on the papers.
+ */
+export const LEGACY_BM25_MIN_SCORE = 5.5;
 export const SPARSE_TOP_K = BM25_TOP_K; // name used by the PRD and the Step 2 Qdrant sparse retriever
 export const FINAL_TOP_K = 5; // chunks kept after RRF and sent to the LLM
 /** Length of the ranked list every config returns for metrics; only FINAL_TOP_K go to the LLM (PRD §8.2). */

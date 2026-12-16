@@ -183,6 +183,8 @@ Sets up everything the parallel tasks share, so they never edit the same file.
 
 ## Wave D
 
+**Status: done** (2026-12-16). Thresholds tuned on dev (dense 0.30, BM25 8.0). Test baseline: R2 EvR@5 0.535, R0 0.619 (R0 is clearly better on EvR@5), R2 faithfulness 0.983, correctness 0.604, 0 judge errors. See [STATUS.md](STATUS.md) and `results/2026-12-16-test-19ebdbff/results.md`.
+
 ### D Baseline eval run (1 terminal, ~60 min plus ~30 min of background runs)
 
 **Owns:** `src/papertrail/eval/run.js`, `src/papertrail/eval/report.js`, `results/`, `config.js` (threshold values and their comments only), `docs/STATUS.md`.

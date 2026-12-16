@@ -4,7 +4,7 @@
 
 PaperTrail is a Retrieval-Augmented Generation (RAG) project in Node.js. It answers questions about 20 research papers on RAG, cites the exact paper and page behind every claim, and says "I don't know" when the papers don't contain the answer. Retrieval and answer quality are measured against a hand-checked test set, not judged by eye.
 
-> **Work in progress.** The pipeline runs end to end: the 20 papers are indexed in Qdrant, and `npm run ask` answers with page-level citations from a local model. The 40-question golden test set is written and reviewed; the first measured baseline is next, so no quality numbers are published yet. The full plan is in [docs/PRD.md](docs/PRD.md); progress is logged in [docs/STATUS.md](docs/STATUS.md).
+> **Work in progress.** The pipeline runs end to end: the 20 papers are indexed in Qdrant, and `npm run ask` answers with page-level citations from a local model. The 40-question golden test set is written and reviewed, and the first baseline is measured (below). The full plan is in [docs/PRD.md](docs/PRD.md); progress is logged in [docs/STATUS.md](docs/STATUS.md).
 
 ## Design in brief
 
@@ -25,12 +25,26 @@ The target architecture is in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).
 | 1 | Paper dataset, PDF ingestion and chunking, local LLM, eval metrics and judge | ✅ Building blocks done and tested |
 | 1 | Pipeline integration: papers indexed, hybrid retrieval, cited answers | ✅ Done |
 | 1 | Golden test set: 40 human-written questions with verbatim evidence, reviewed | ✅ Done |
-| 1 | First measured baseline (R0 / R1m / R2) | Next |
-| 2 | Retrieval upgrades (reranker and others), with an ablation table | Planned |
+| 1 | First measured baseline (R0 / R1m / R2) | ✅ Done |
+| 2 | Retrieval upgrades (reranker and others), with an ablation table | Next |
 | 3 | API and web UI | Planned |
 | 4 | Write-up and presentation | Planned |
 
 Step 1 runs as waves of parallel tasks, each verified before the next starts: see [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md).
+
+## Baseline results (Step 1)
+
+Test split: 24 answerable questions for retrieval, 30 questions in all for answers. The score thresholds were tuned on the separate dev split only. Full report: [results/2026-12-16-test-19ebdbff/results.md](results/2026-12-16-test-19ebdbff/results.md).
+
+| Config | hit@5 | Evidence recall@5 | Evidence recall@20 | MRR@10 | nDCG@10 |
+|---|---|---|---|---|---|
+| R0 dense | 0.833 | 0.619 | 0.754 | 0.557 | 0.482 |
+| R1m BM25 | 0.667 | 0.481 | 0.771 | 0.568 | 0.470 |
+| R2 hybrid (RRF) | 0.708 | 0.535 | 0.792 | 0.616 | 0.537 |
+
+- **Retrieval:** dense-only beats the hybrid on evidence recall@5 (paired bootstrap, 95% CI +0.007 to +0.181). No other difference is statistically clear with 24 questions. Plain RRF does not improve the top 5 on this set; Step 2 tests a reranker and other fixes.
+- **Answers (R2, local `qwen3.5:9b`):** citation validity 100%, a gold passage cited in 70.8% of answers, all 6 unanswerable questions refused, none of the 24 answerable ones refused, median end-to-end time 13 s.
+- **Judge (`gemma4:12b`):** faithfulness 0.983, correctness 0.604, 0 judge errors. The judge has not yet been checked against human labels, so only relative comparisons between configs are claimed.
 
 ## Setup
 
@@ -91,6 +105,8 @@ npm run spend           # total paid API spend from the ledger
 npm run index -- --dry-run   # chunk the papers and print the embedding cost; no API or Qdrant call
 npm run index -- --yes       # embed the chunks (about $0.006 the first time) and store them in Qdrant
 npm run ask -- "How does Self-RAG decide when to retrieve?"   # [--config R0|R1m|R2] [--json]
+npm run eval -- --config R2 --split test   # [--phase retrieve|generate|judge]; retrieval embeds each question once (cached)
+npm run report                             # render results/<runId>/results.md from summary.json
 ```
 
 Indexing is safe to repeat: embeddings come from the disk cache (a second run costs $0.00) and each paper's points are replaced, not duplicated. `ask` retrieves with the chosen config (R0 dense only, R1m BM25 only, R2 hybrid, the default; dense search embeds the question, a tiny paid call) and answers with the local model. Ollama must be running: without it, `ask` stops before any retrieval or paid call. `--json` prints the full result, including the citations and a per-stage timing trace.
