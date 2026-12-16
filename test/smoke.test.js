@@ -27,6 +27,24 @@ describe("config", () => {
         expect(config.FINAL_TOP_K).toBeLessThanOrEqual(config.EVAL_TOP_K);
     });
 
+    it("has the Step 2 constants (STEP2_PLAN Wave 0)", () => {
+        expect(config.HYBRID_COLLECTION).toBe("rag_papers__te3s_1536__section_v1__hybrid");
+        expect(config.RERANKER_MODEL).toBe("Xenova/bge-reranker-base");
+        expect(config.RERANKER_DTYPE).toBe("q8");
+        expect(config.RERANK_TOP_N).toBe(config.EVAL_TOP_K);
+        expect(config.RERANK_MIN_SCORE).toBeNull(); // Wave C tunes it on dev
+        expect(config.MULTI_QUERY_N).toBe(3);
+        expect(config.SPARSE_ENCODER_VERSION).toMatch(/^bm25tf_fnv1a32_v\d+$/);
+        expect(config.MODELS_DIR.startsWith(config.CACHE_DIR)).toBe(true); // gitignored with .cache/
+        expect(config.QDRANT_PROTECTED_COLLECTIONS).toEqual(["items", "testData"]);
+    });
+
+    it("loads the reranker library offline", async () => {
+        const t = await import("@huggingface/transformers");
+        expect(typeof t.AutoModelForSequenceClassification).toBe("function");
+        expect(typeof t.AutoTokenizer).toBe("function");
+    });
+
     it("keeps personal details out of the download User-Agent", () => {
         expect(config.DOWNLOAD_USER_AGENT).not.toMatch(/@|github\.com|ahsan/i);
     });

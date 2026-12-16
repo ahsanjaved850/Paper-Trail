@@ -1,5 +1,10 @@
 // In-memory stand-in for the parts of the Qdrant client that qdrantStore.js and dense.js use.
 // Offline and deterministic; every call is recorded in `calls` so tests can check order and arguments.
+//
+// Upserts are checked like the real server checks them (400 Bad Request otherwise): a named dense vector
+// must be declared in the collection's `vectors` with that size; a sparse vector ({indices, values}) must be
+// declared in `sparse_vectors`, with as many values as indices and unique indices. (Qdrant itself accepts
+// unsorted indices; our encoder always sends them ascending, which qdrantStore.toPoints checks.)
 
 /**
  * @param {{ failUpsertTimes?: number, failDeleteTimes?: number }} [opts] - Make the first n upserts/deletes throw.
@@ -21,6 +26,28 @@ export function createFakeQdrant({failUpsertTimes = 0, failDeleteTimes = 0} = {}
     };
     const matches = (point, filter) =>
         !filter || (filter.must ?? []).every((cond) => point.payload?.[cond.key] === cond.match?.value);
+    const isSparse = (v) => v !== null && typeof v === "object" && !Array.isArray(v) && "indices" in v;
+    /** Why a point cannot go into collection `c` (like Qdrant's "Wrong input" errors), or null. */
+    const pointProblem = (c, point) => {
+        const dense = c.config.params.vectors ?? {};
+        const sparse = c.config.params.sparse_vectors ?? {};
+        const unnamed = typeof dense.size === "number";
+        if (Array.isArray(point.vector)) {
+            if (!unnamed) return "Wrong input: Not existing vector name error: (unnamed vector)";
+            return point.vector.length === dense.size ? null : `Wrong input: Vector dimension error: expected dim: ${dense.size}, got ${point.vector.length}`;
+        }
+        for (const [name, v] of Object.entries(point.vector ?? {})) {
+            if (isSparse(v)) {
+                if (!sparse[name]) return `Wrong input: Not existing vector name error: ${name}`;
+                if (!Array.isArray(v.indices) || !Array.isArray(v.values) || v.indices.length !== v.values.length) return `Wrong input: sparse vector ${name}: indices and values must be the same length`;
+                if (new Set(v.indices).size !== v.indices.length) return `Wrong input: sparse vector ${name}: indices must be unique`;
+            } else {
+                if (unnamed || !dense[name]) return `Wrong input: Not existing vector name error: ${name}`;
+                if (!Array.isArray(v) || v.length !== dense[name].size) return `Wrong input: Vector dimension error: expected dim: ${dense[name].size}, got ${Array.isArray(v) ? v.length : typeof v}`;
+            }
+        }
+        return null;
+    };
     const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
     const cosine = (a, b) => dot(a, b) / (Math.sqrt(dot(a, a)) * Math.sqrt(dot(b, b)) || 1);
 
@@ -68,6 +95,10 @@ export function createFakeQdrant({failUpsertTimes = 0, failDeleteTimes = 0} = {}
                 throw apiError(500, "Internal Server Error", "transient upsert failure");
             }
             const c = get(name);
+            for (const p of body.points) {
+                const problem = pointProblem(c, p);
+                if (problem) throw apiError(400, "Bad Request", problem);
+            }
             for (const p of body.points) c.points.set(p.id, structuredClone(p));
             return {status: "completed"};
         },

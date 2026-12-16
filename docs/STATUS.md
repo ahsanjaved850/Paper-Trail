@@ -159,10 +159,72 @@ New `src/eval/run.js` (`npm run eval`) and `src/eval/report.js` (`npm run report
 | A1.14 | ✅ `grep -n 'tuned on dev'` matches both `DENSE_SCORE_THRESHOLD` (line 235) and `BM25_MIN_SCORE` (line 250) |
 | Tests | `npm test` 444 passed, 4 skipped (unchanged: D owns no test files; the runner was checked with scratch smoke tests using fake LLMs and a 2-question real-qwen run) |
 
+## Step 2: retrieval upgrades and ablation table
+
+Run as waves of parallel tasks: [STEP2_PLAN.md](STEP2_PLAN.md).
+
+| Wave | Task | Status |
+|---|---|---|
+| 0 | 0.0 Foundation · 0R Re-judge R2 at judge `num_ctx` 4096 | ✅ 2026-12-16 |
+| A | A1 Sparse + hybrid index · A2 Reranker · A3 Multi-query · A4 Cleanup + spot-check | ✅ 2026-12-16 |
+| B | B1 Hybrid retrieval + configs · B2 Eval ablation | Not started |
+| C | Ablation run + best config | Not started |
+
+### Wave 0 (foundation + R2 re-judge): done (2026-12-16)
+
+**0R: R2 re-judged at judge `num_ctx` 4096** (`results/2026-12-16-test-r2-judge4096/`; `npm run eval -- --config R2 --split test --run-id 2026-12-16-test-r2-judge4096`; the committed baseline `2026-12-16-test-19ebdbff` is unchanged):
+
+| | 8192 (Step 1 baseline) | 4096 |
+|---|---|---|
+| Faithfulness | 0.983 | 0.983 |
+| Fully faithful | 91.7% | 91.7% |
+| Correctness | 0.604 | 0.604 |
+| Relevance | 2.00 | 2.00 |
+| judge_error / failed | 0 / 0 | 0 / 0 |
+
+- **All 30 questions have identical scores and verdicts** (claims, support labels, key-fact labels). In 2 of the 48 judge calls the wording changed (q002: a trailing space in the reasoning; q007: one claim rephrased, with the same verdict). That shows the context size changes llama.cpp's numerics slightly, so the re-judge was needed to prove equality rather than assume it. **The Step 1 judge numbers stand, and R2 and R3 now compare under one judge setting.**
+- Retrieval: 30/30 with $0 (690 cached query-embedding tokens); generation: 30/30 from the cache; judge: 48 new calls, 0 cache hits (the judge options are part of the cache key), ~25 min.
+- Memory, judge phase: yellow 249 of 265 samples, free memory min 12%, median 16%, swap 1.8 → 12.6 GB peak. Chrome was open for this run. That's the same picture as Step 1 (where Chrome was closed): the 4096 setting saves no memory, as measured.
+
+**0.0 Foundation:**
+
+- **Install:** `@huggingface/transformers` 4.3.2 (owner-approved network). npm 11 skipped the install scripts of `onnxruntime-node`, `protobufjs` and `fsevents`. That's harmless: the macOS arm64 ONNX Runtime binary ships inside the package (`onnxruntime-node` 1.30.0 loads, with `InferenceSession` and `Tensor`), and its script only downloads CUDA binaries on Linux. No install scripts were approved.
+- **npm scripts:** `eval:ablation` → `src/eval/ablation.js`, `eval:spotcheck` → `src/eval/spotcheck.js`, `models:download` → `scripts/models-download.js`, `qdrant:cleanup` → `scripts/qdrant-cleanup.js` (each file comes from its Wave A or B task).
+- **`config.js`:** `MODELS_DIR` (`.cache/models`), `QDRANT_PROTECTED_COLLECTIONS` (`items`, `testData`), `REWRITE_PROMPT_VERSION`, `SPARSE_ENCODER_VERSION` (`bm25tf_fnv1a32_v1`), `HYBRID_COLLECTION`, `RERANKER_MODEL`, `RERANKER_DTYPE` (`q8`), `RERANK_TOP_N` (20), `RERANK_MIN_SCORE` (null until Wave C), `MULTI_QUERY_N` (3). `RETRIEVAL_CONFIG` stays `R2`.
+- **`types.js`:** the draft `Reranker` became `RerankerProvider` (`id, model, dtype, warmup(), rerank()`; nothing used the draft). New `QueryRewriter` returns the rewrites only, and the caller puts the original first. New `SparseVector`. `RankedResult` gained `fusedScore` and `rerankScore`, and `RetrievalConfigId` gained `R2-t`. The trace already had `timings_ms.rerank`, `timings_ms.rewrite` and `models.rerank`.
+- **Checks:** `npm run typecheck` exit 0; `npm test` 446 passed, 4 skipped (2 new smoke tests: the Step 2 constants, and the reranker library loading offline); `npm run eval:bm25` hit@1 7/12, hit@5 11/12.
+
+### Wave A (sparse + hybrid index, reranker, multi-query, cleanup + spot-check): done (2026-12-16)
+
+**A1: sparse encoder and hybrid collection.** `src/retrieval/sparseEncoder.js` (new) encodes `searchText` with the same tokenizer and stemmer as `bm25Memory.js`: document values are BM25-TF (`tf·(k1+1)/(tf + k1·(1−b+b·dl/avgdl))`, k1 1.2, b 0.75), term index = fnv1a32, and Qdrant supplies the IDF (`modifier: "idf"`). Queries get value 1 per unique term; a query made only of stop words gives an empty vector (B1 must handle it). `qdrantStore.js` gained the hybrid mode (`dense` + `sparse` named vectors; metadata records `mode: "hybrid"` and `sparseEncoder`, checked on every reuse); the dense mode is unchanged, so the Step 1 collection still validates. `index.js` gained `--collection` (dense or hybrid name only) and encodes the whole corpus in one pass (avgdl is a corpus statistic); a hybrid run writes nothing if any paper fails to chunk.
+- **Corpus stats:** 1,091 chunks, 134,791 tokens, **avgdl 123.55**, **vocabulary 8,845 terms, 0 hash collisions**.
+- **A2.1 passes:** 0 of 1,091 vectors have repeated or unordered indices or a value ≤ 0; two encodings are identical. Re-checked independently by the coordinator.
+- **Parity with R1m (offline):** simulating Qdrant's documented IDF (`ln(1 + (N − n + 0.5)/(n + 0.5))`) over the real vectors, all 40 golden questions plus 4 off-topic probes give the same top 20 in the same order as `scoreBM25`, with no threshold and at 8.0; largest score gap 8.9e-7 (float32 storage). Re-checked independently by the coordinator. Wave C's A2.3 confirms it against the live server.
+- **A2.2 passes:** `npm run index -- --yes --collection rag_papers__te3s_1536__section_v1__hybrid` created the hybrid collection and wrote 1,091 points (20 papers, points = chunks). 0 embedding requests: 20 new ledger lines, all cache-only, total spend still **$0.00608**. Readback: status green, dense 1536 Cosine + sparse `idf`, metadata as expected, exact count 1,091, 50 sampled points all with both vectors and valid sparse values. No other collection touched.
+
+**A2: reranker.** `src/providers/rerank/{index,transformers}.js` and `scripts/models-download.js` (all new). `Xenova/bge-reranker-base` q8, 282.7 MB in `.cache/models` (gitignored). Loads once, scores all pairs in one batch; pairs over 512 tokens lose the end of the passage (rare at ≤ 1,500 chars).
+- **Scores are raw logits** (`RERANK_SCORE_SCALE = "logit"`), from −10.18 to +2.85 on the benchmark passages; `sigmoid()`/`logit()` helpers exported. `RERANK_MIN_SCORE` is tuned on the logit scale. Coordinator check: a relevant passage +8.71, sourdough −7.61, an unrelated eval passage −10.16.
+- **A2.6 latency** (20 real paragraphs, avg 784 chars, one batch, 10 timed runs after warm-up): **p50 1,575 ms**, p95 1,625 ms, load from disk 468 ms (first run 47.7 s including the download). 7% above PRD D11's 1.47 s, probably longer passages.
+- **Memory:** the process grows from 76 MB to ~1.03 GB at load and ~1.95 GB after 20-passage batches, flat over 40 runs (no leak). Plan for ~2 GB while loaded; never alongside the gemma judge.
+- **Library bug worked around:** in `@huggingface/transformers` 4.3.2 the tokenizer loader ignores the local-files-only and cache-folder options (it contacted huggingface.co on every load and remembers a missing model for the process). The provider checks the exact model files on disk first and sets the library's globals at load, so the pipeline never downloads by surprise. The real-model test makes 0 network requests.
+- Tests: 33 + 1 real-model test; with `RUN_INTEGRATION=1` 34/34 (coordinator re-ran it offline).
+
+**A3: multi-query rewriter.** `src/retrieval/rewrite.js`, `src/prompts/rewrite.v1.js` (new). `createQueryRewriter()` asks qwen (JSON schema, `think: false`) for up to `MULTI_QUERY_N` rewrites and returns only the rewrites: empty items, duplicates (case, spacing, punctuation ignored, but "C++" ≠ "C#"), copies of the original and extras are dropped. Bad JSON, a wrong shape or a timeout give `[]` plus a warning; Ollama down or the model missing throws. The question goes inside `<question>` tags (tags inside it stripped, including full-width ones) and abbreviations and method names stay as written. Each rewrite is capped at 300 characters (`MAX_QUERY_CHARS`, kept in the prompt file as part of its output format: owner-facing decision, coordinator recommends keeping it there).
+- Real qwen test (coordinator, `RUN_INTEGRATION=1` with `test/ollama.test.js`): 63/63 passed. Sample rewrites keep "RAG", "Atlas" and "RAG survey" intact; **4–8 s per question**, which R4 adds to every answer.
+- `rewriteDetailed()` returns model, prompt version, usage and a drop count for traces and caching; its `timings` cover only the last attempt, so B1 times the call itself.
+
+**A4: Qdrant cleanup and spot-check export.** `scripts/qdrant-cleanup.js`, `src/eval/spotcheck.js` (new).
+- **Cleanup:** dry run unless `--yes`. Deletes only names that are not protected (`items`, `testData`, checked first), start with exactly `rag_papers__`, and are not the dense or hybrid collection; the verdict is re-checked before each delete; a blank or odd prefix is refused; `--yes` is refused while `COLLECTION_PREFIX`, `EMBEDDING_MODEL` or `CHUNKER` is set in the shell. **A2.7 passes:** the dry run (2 reads: version, list) found 3 collections (`items`, `testData`, the dense one), all kept, nothing deleted (it ran before A2.2, so the hybrid collection was not there yet). Only the owner runs `--yes`.
+- **Spot-check:** `npm run eval:spotcheck -- --export --run <id> [--config <id>] [--blind] [--force]` writes `results/<id>/spotcheck.csv`: question, answer, citations, gold flags, judge scores and claim/fact verdicts, and empty owner columns. No chunk text and no judge reasoning (it can quote the context). `--blind` drops the judge columns (PRD J7); an existing CSV is never overwritten without `--force`. Two answers (q017, q024) quote ~80 characters from a paper; those answers are already in the committed `per_question.jsonl`. No CSV written yet (Wave C exports one with R3 answers).
+
+**Wave checks (coordinator):** every changed file belongs to its own task; `npm run typecheck` exit 0; `npm test` 617 passed, 6 skipped; `RUN_INTEGRATION=1` rerank 34/34, rewrite + ollama 63/63; `npm run eval:bm25` hit@1 7/12, hit@5 11/12; `node --check` on every new file; hybrid `index --dry-run` from another folder: 0 uncached, $0. No Ollama model left loaded.
+
+**Hand-offs to Wave B:** B1 extends `fakeQdrant` with sparse and prefetch queries; handles the empty sparse query vector; reranks the `searchText` form ("Title — Section: text", rebuilt from the payload) so the reranker sees the same text as dense and BM25; times the rewrite call for `timings_ms.rewrite`; for R4 applies the refusal check to the rerank score against the original question. B2 releases the reranker (or runs phases in separate processes) before the judge loads gemma.
+
 ## Not done
 
 - Step 1 closed (2026-12-16): the owner checked 5 random `per_question.jsonl` answers (q007, q015, q022, q024, q030: all correct, citations right), then `1bebd11` was committed, tagged `step-1` and pushed.
-- Step 2 first job: re-judge R2 on test at judge `num_ctx` 4096 (see Known issues).
+- Step 2 Wave 0's re-judge of R2 at judge `num_ctx` 4096 is done (identical scores, see Step 2 above).
 - Unit tests for `eval/run.js` and `eval/report.js`: D owns no test file. The pure helpers (`percentile`, `sweepThresholds`, `pairedBootstrap`, `summarizeMemory`, `toLocalPayloads`, `planSteps`, `parseArgs`) are exported and ready for a `test/evalRun.test.js` if the owner wants one.
 - The warm re-run claim (whole eval in under 2 min at $0.00) was not timed: re-running generate/judge would overwrite the recorded memory samples of the real run.
 

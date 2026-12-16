@@ -8,9 +8,10 @@ PaperTrail is a portfolio RAG project: hybrid retrieval with citations, backed b
 
 - **Never read, print or edit `.env`.** It holds real keys (`OPENAI_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`). Only `.env.example`, with blank values, is committed.
 - **No paid LLM calls.** OpenAI embeddings (`text-embedding-3-small`) are the only paid API the owner has approved. Answers and the eval judge will run on local Ollama models.
-- **Ask before running anything that touches the network or costs money**: `npm run index -- --yes` (OpenAI embeddings plus Qdrant writes; $0.00 when everything is cached), `npm run ask` (one tiny paid query embedding plus a Qdrant search), `npm run data:download` (arXiv), and any read of Qdrant. `npm run index -- --dry-run` makes no API or Qdrant call and needs no approval. Local Ollama calls are free.
+- **Ask before running anything that touches the network or costs money**: `npm run index -- --yes` (OpenAI embeddings plus Qdrant writes; $0.00 when everything is cached), `npm run ask` (one tiny paid query embedding plus a Qdrant search), `npm run data:download` (arXiv), any read of Qdrant (including `npm run qdrant:cleanup`, even as a dry run), `npm run models:download` (Hugging Face, about 280 MB) and `npm install` of a new package. `npm run index -- --dry-run` makes no API or Qdrant call and needs no approval. Local Ollama calls are free.
 - **Commit and push only when the owner says so.** Before committing, check that `.env` isn't staged and scan the staged files for hardcoded keys.
-- **Parallel work only in waves, on separate files.** Several terminals may work at once only on tasks from the same wave of a plan such as [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md), and each edits only the files its task owns. Verify the whole wave (typecheck, tests, the wave's checks) before the next wave starts. Never let two agents edit the same file. Without such a plan, work in sequence.
+- **Parallel work only in waves, on separate files.** Several terminals may work at once only on tasks from the same wave of a plan such as [docs/STEP2_PLAN.md](docs/STEP2_PLAN.md) (Step 1 used [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md)), and each edits only the files its task owns. Verify the whole wave (typecheck, tests, the wave's checks) before the next wave starts. Never let two agents edit the same file. Without such a plan, work in sequence.
+- **Never fill in results that were not measured.** Every score in `results/` comes from a real run; never copy scores from another run, even when they are expected to match (the owner asked once during 0R; refused, the run finished and matched on its own).
 - Keep the owner's personal details out of anything sent to outside services (User-Agents, URLs, payloads).
 
 ## Commands
@@ -25,12 +26,12 @@ npm run index -- --yes       # PAID + network: embed (cached after the first run
 npm run ask -- "<question>" [--config R0|R1m|R2] [--json]   # PAID (tiny) + network + local Ollama
 ```
 
-Also working: `npm run data:download` (network: arXiv; re-runs make 0 requests), `npm run spend` (ledger total), `npm run eval:validate [-- --schema-only] [--min-reviewed 40]`, `npm run ingest:stats` (offline: PDFs → `data/text/`, chunk stats, embedding cost estimate), `npm run eval -- --config <R0|R1m|R2> --split <dev|test> [--phase retrieve|generate|judge|tune]` (retrieve is networked and makes tiny paid calls, cached after the first run; generate and judge run on local Ollama only; `tune` and threshold overrides refuse `--split test`), and `npm run report` (renders `results/<runId>/results.md`). Run `node --check <file>` for a quick syntax check.
+Also working: `npm run data:download` (network: arXiv; re-runs make 0 requests), `npm run spend` (ledger total), `npm run eval:validate [-- --schema-only] [--min-reviewed 40]`, `npm run ingest:stats` (offline: PDFs → `data/text/`, chunk stats, embedding cost estimate), `npm run eval -- --config <R0|R1m|R2> --split <dev|test> [--phase retrieve|generate|judge|tune]` (retrieve is networked and makes tiny paid calls, cached after the first run; generate and judge run on local Ollama only; `tune` and threshold overrides refuse `--split test`), and `npm run report [-- --run <runId>]` (renders `results/<runId>/results.md`). Step 2 scripts: `models:download` (network, Hugging Face), `qdrant:cleanup [-- --dry-run|--yes]` (Qdrant read; only the owner runs `--yes`), `eval:spotcheck -- --export --run <id> [--config <id>] [--blind] [--force]` (offline) and `npm run index -- --collection <dense|hybrid name>` work since Wave A; `eval:ablation` lands in Wave B. Run `node --check <file>` for a quick syntax check.
 
 ## Stack
 
 - Node v26, ESM (`"type": "module"`), plain JavaScript type-checked by TypeScript 7 (`tsconfig.json`: `noEmit`, `strict: false`).
-- `openai` 7.x for embeddings only, `@qdrant/js-client-rest` 1.20 on Qdrant Cloud's free tier, `dotenv`, `ollama` (local LLMs), `unpdf` (PDF text), `zod` (structured output), `gpt-tokenizer` (token counts). Dev: `typescript` 7, `vitest` 5.
+- `openai` 7.x for embeddings only, `@qdrant/js-client-rest` 1.20 on Qdrant Cloud's free tier, `dotenv`, `ollama` (local LLMs), `unpdf` (PDF text), `zod` (structured output), `gpt-tokenizer` (token counts), `@huggingface/transformers` 4.3.2 (Step 2 reranker, local; npm skipped its `onnxruntime-node` install script, which is harmless on macOS because the arm64 binary ships in the package). Dev: `typescript` 7, `vitest` 5.
 - Machine: Apple M4, 16 GB. Ollama 0.40.22 installed, with `qwen3.5:9b-q4_K_M` and `gemma4:12b-it-qat` pulled (speeds in [docs/STATUS.md](docs/STATUS.md)). Docker is not installed (it isn't needed).
 
 ## Layout
@@ -42,10 +43,10 @@ src/                    the pipeline (was src/basic-rag/, then src/papertrail/; 
   types.js              shared JSDoc shapes (Paper, PreparedChunk, RankedResult, providers, Citation, Trace, GoldenItem)
   ingest/               manifest.js, loadPdf.js → cleanPdfText.js → chunkPaper.js; normalizeText.js (the one normaliser)
   prepareChunks.js      paper mode (loadPaperChunks, feeds both retrievers) and .txt mode (bios, eval:bm25 only)
-  providers/            embedding/ (OpenAI + cache + spend guard), llm/ (Ollama)
+  providers/            embedding/ (OpenAI + cache + spend guard), llm/ (Ollama), rerank/ (Step 2, A2)
   spendGuard.js, cache.js   spend ledger and caps; JSONL disk cache
   store/qdrantStore.js  collection create/validate, payload indexes, per-paper delete + upsert
-  retrieval/            dense.js, bm25Memory.js (papers and bios), rrf.js
+  retrieval/            dense.js, bm25Memory.js (papers and bios), rrf.js; Step 2 adds sparseEncoder.js (A1), rewrite.js (A3), sparse.js + hybrid.js (B1)
   buildContext.js, citations.js, prompts/   numbered context, citation parsing, versioned prompts
   pipeline.js           ask() and retrieve() (for the eval), resolveConfig(), configHash()
   index.js, query.js    `npm run index` and `npm run ask`
@@ -61,7 +62,8 @@ test/                   vitest unit tests (offline)
 docs/PRD.md             the plan: requirements, steps, acceptance checks
 docs/STATUS.md          per-step log: done, not done, known issues, measured model speeds
 docs/SYSTEM_DESIGN.md   target architecture: components, data model, flows, interfaces, budgets
-docs/STEP1_PLAN.md      Step 1 split into waves of parallel tasks, with the files each task owns
+docs/STEP1_PLAN.md      Step 1 split into waves of parallel tasks, with the files each task owns (done)
+docs/STEP2_PLAN.md      Step 2 split the same way: hybrid in Qdrant, reranker, ablation
 ```
 
 ## How the pipeline works (rules to keep)
@@ -90,18 +92,20 @@ The paper pipeline since C1 (full design in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_
 4. **Step 0 finished** (2026-12-15): Ollama 0.40.22 with the two models, speeds measured, Qdrant v1.20.3 noted, `.gitignore` entries. `PRD.md` moved to `docs/`. Added `docs/STATUS.md` (per-step log), `docs/SYSTEM_DESIGN.md` (target architecture) and `docs/STEP1_PLAN.md` (Step 1 as waves).
 5. **Step 1, Wave 0** (foundation: deps, config, env, `types.js`, normaliser) and **Wave A** (A1 dataset + 20 PDFs downloaded, A2 embeddings/cache/spend, A3 Ollama provider, A4 eval metrics) done and verified. **Wave B** (B1 PDF ingest + `section_v1` chunking: 1,091 chunks, embedding ≈ $0.006; B2 judge + generation checks, real gemma judge verified without swapping) done and verified. **Wave C** (C1 integration: manifest-driven index into Qdrant for $0.00606, `pipeline.ask()` with R0/R1m/R2, old OpenAI answer path deleted; C2: 40 golden questions, validator PASS, owner-approved) done. Details per task in [docs/STATUS.md](docs/STATUS.md).
 6. **Step 1, Wave D** (2026-12-16): `eval/run.js` and `eval/report.js`. Thresholds tuned on dev (dense 0.30; BM25 8.0, chosen by the owner over 11, which cut 3 dev gold chunks). Test baseline in `results/2026-12-16-test-19ebdbff/`, n_ret 24, n_gen 30: EvR@5 R0 0.619 / R1m 0.481 / R2 0.535. R0 beats R2 on EvR@5 (paired-bootstrap CI excludes 0); no other difference is clear. R2 answers: citation validity 100%, gold cited 70.8%, 6/6 unanswerable refused, 0/24 false refusals, faithfulness 0.983, correctness 0.604, 0 judge errors, E2E p50 13 s.
-7. **Commits on `main`:** `a6472fb` initial · `7d15fa5` rename · `456b4f4` Step 0 (tag `step-0`) · `9f2b7c7` Wave 0 · `4cac2e6` Wave A · `f4129a7` Wave B · `0a07731` Wave C · `3917103` threshold measurements (docs) · `1bebd11` Wave D, Step 1 complete (tag `step-1`). All pushed.
+7. **Step 1 signed off and repo reorganised** (2026-12-16): the owner checked everything in Step 1. The judge got `num_ctx` 4096 (owner). The owner moved the old demo and the 4 bios to a top-level `qdrant_demo/`, and `src/papertrail/*` was flattened into `src/` (git renames; `PROJECT_ROOT` is now `../`; `DOCUMENTS` reads `qdrant_demo/docs/`).
+8. **Step 2 planned, Waves 0 and A done** (2026-12-16, not committed yet): [docs/STEP2_PLAN.md](docs/STEP2_PLAN.md) written. **0.0** installed `@huggingface/transformers`, added the Step 2 constants (`HYBRID_COLLECTION`, `RERANKER_MODEL`/`RERANKER_DTYPE` q8, `RERANK_TOP_N` 20, `RERANK_MIN_SCORE` null until Wave C, `MULTI_QUERY_N` 3, `SPARSE_ENCODER_VERSION`, `MODELS_DIR`, `QDRANT_PROTECTED_COLLECTIONS`, `REWRITE_PROMPT_VERSION`), the types (`RerankerProvider`, `QueryRewriter`, `SparseVector`, `fusedScore`/`rerankScore` on `RankedResult`) and the 4 npm scripts. Checks: typecheck 0, 446 passed / 4 skipped, eval:bm25 7/12, 11/12. **0R** re-judged R2 on test at judge `num_ctx` 4096 (`results/2026-12-16-test-r2-judge4096/`, $0): identical scores and verdicts on all 30 questions (faithfulness 0.983, correctness 0.604, 0 judge errors); only the wording changed in 2 of 48 judge calls. The Step 1 judge numbers stand. **Wave A** (2026-12-16, not committed yet): A1 `sparseEncoder.js` (BM25-TF values, fnv1a32 indices, Qdrant applies IDF; avgdl 123.55, 8,845 terms, 0 collisions, same top 20 as R1m offline for all 44 probes) and the hybrid collection `rag_papers__te3s_1536__section_v1__hybrid` (1,091 points, dense + sparse, $0); A2 reranker provider (raw **logit** scores, p50 1,575 ms for 20 passages, ~2 GB while loaded, works offline around a transformers 4.3.2 cache bug); A3 multi-query rewriter (qwen, 4–8 s per question); A4 `qdrant:cleanup` (A2.7 dry run: 3 collections, nothing to delete) and `eval:spotcheck` (CSV, `--blind`, `--force`). Checks: typecheck 0, 617 passed / 6 skipped, integration rerank 34/34, rewrite + ollama 63/63, eval:bm25 7/12, 11/12.
+9. **Commits on `main`:** `a6472fb` initial · `7d15fa5` rename · `456b4f4` Step 0 (tag `step-0`) · `9f2b7c7` Wave 0 · `4cac2e6` Wave A · `f4129a7` Wave B · `0a07731` Wave C · `3917103` threshold measurements (docs) · `1bebd11` Wave D, Step 1 complete (tag `step-1`) · `9f0d3af` flatten `src/papertrail` into `src/`, move the demo to `qdrant_demo/`, Step 1 sign-off docs. All pushed.
 
-**Total spend so far:** $0.00608. The judge phase kept memory pressure yellow for 94% of the run (swap peaked at 12.5 GB). The owner kept the 12B judge and set its `num_ctx` to 4096 (lowering it saves under 100 MB; measured).
+**Total spend so far:** $0.00608 (0R added $0). Judge runs keep memory pressure yellow for most of the run (swap peaks at about 12.5 GB) whatever `num_ctx` is; that slows them but does not change outputs.
 
 ## Closing a wave (coordinator terminal)
 
 When the parallel terminals of a wave report done, one terminal (the coordinator) closes the wave:
 
-1. `git status`: every changed file belongs to the task that owns it (STEP1_PLAN "Owns" lists).
-2. `npm run typecheck`, `npm test`, `RUN_INTEGRATION=1 npx vitest run test/ollama.test.js` (real local Ollama, free), `npm run eval:bm25` (must stay hit@1 7/12, hit@5 11/12 until C1 changes retrieval).
-3. Each task's own checks from STEP1_PLAN. Anything networked or paid waits for the owner's OK.
-4. Record results in `docs/STATUS.md`, mark the wave done in STEP1_PLAN and in "Next steps" below.
+1. `git status`: every changed file belongs to the task that owns it (the current plan's "Owns" lists: STEP2_PLAN now).
+2. `npm run typecheck`, `npm test`, `RUN_INTEGRATION=1 npx vitest run test/ollama.test.js` (real local Ollama, free), `npm run eval:bm25` (must stay hit@1 7/12, hit@5 11/12: the bio fixture never changes).
+3. Each task's own checks from the plan. Anything networked or paid waits for the owner's OK.
+4. Record results in `docs/STATUS.md`, mark the wave done in the plan and in "Next steps" below.
 5. Ask the owner, then commit and push. Before committing: no `.env`, PDFs, `data/text|chunks/` or `.cache/` staged; scan the staged diff for keys (`sk-`, `eyJ…`, `api_key=…`), the Qdrant cluster URL, the owner's email and username, and local `/Users/` paths.
 6. Unload idle Ollama models (`ollama stop <tag>`) so memory is free for the next wave.
 
@@ -111,12 +115,14 @@ When the parallel terminals of a wave report done, one terminal (the coordinator
 |---|---|
 | Embeddings | OpenAI `text-embedding-3-small`, 1536-d (Q3, whether to use `-large`, is still open) |
 | Answer model | Ollama `qwen3.5:9b-q4_K_M`, `think: false`. Measured 18.29 tok/s, memory pressure green (Q1 settled) |
-| Judge model | Ollama `gemma4:12b-it-qat`: a different family from the generator and larger than it. Measured 13.45 tok/s, memory pressure briefly yellow (Q2 settled). Kept after Wave D, although pressure stayed yellow for 94% of the judge run (deterministic, so it only slows the run). `num_ctx` 4096 (owner, 2026-12-16; the baseline was judged at 8192, so re-judge R2 at the start of Step 2). Fallback `gemma4:e4b-it-qat` (not pulled) only if judge runs get too slow |
+| Judge model | Ollama `gemma4:12b-it-qat`: a different family from the generator and larger than it. Measured 13.45 tok/s, memory pressure briefly yellow (Q2 settled). Kept after Wave D, although pressure stayed yellow for 94% of the judge run (deterministic, so it only slows the run). `num_ctx` 4096 (owner, 2026-12-16): R2 re-judged at 4096 in Step 2 Wave 0 with identical scores. Fallback `gemma4:e4b-it-qat` (not pulled) only if judge runs get too slow |
 | Vector DB | Qdrant Cloud free tier, existing cluster (confirmed active), server v1.20.3: native RRF with `k`, weighted RRF and server-side BM25 all available. The old `items` and `testData` collections stay (owner, 2026-12-16): never delete them unless asked |
 | Corpus | 20 arXiv papers about RAG (listed in PRD §7.2); PDFs stay out of git |
 | Out of scope | RAGFlow, a TypeScript migration, deployment, demo video, blog |
 | Delivery | 4 steps (PRD §9). About 12–13 h in total, so Steps 3–4 may carry over to the next day |
-| Step 1 workflow | Waves of parallel terminals (STEP1_PLAN), one commit per verified wave instead of one per step; tag `step-1` at the end |
+| Step workflow | Waves of parallel terminals (STEP1_PLAN, STEP2_PLAN), one commit per verified wave instead of one per step; tag `step-N` at the end of each step |
+| Reranker (Step 2) | `Xenova/bge-reranker-base` q8 through `@huggingface/transformers` (PRD D11, 1.47 s for 20 passages); R3 reranks the whole fused top 20, the top 5 go to the LLM; `RERANK_MIN_SCORE` is tuned on dev in Wave C |
+| Qdrant cleanup | `npm run qdrant:cleanup` only considers `rag_papers__*` collections other than the dense and hybrid ones; `items` and `testData` are protected (`QDRANT_PROTECTED_COLLECTIONS`). Dry run by default; only the owner runs `--yes` |
 | Chunking | `section_v1`: paragraphs labelled with their section heading, 150–1,500 chars, no overlap, references cut, appendices kept, page spans and char offsets per chunk. Fixed-size CH2/CH3 only as stretch comparisons |
 | Docs | No separate database or API design docs: the Qdrant data model is in SYSTEM_DESIGN §4/§9, and API error shapes, status codes and examples get added to SYSTEM_DESIGN §8 in Step 3 |
 | Memory | One Ollama model loaded at a time; close Chrome during judge runs; unload idle models |
@@ -130,7 +136,10 @@ When the parallel terminals of a wave report done, one terminal (the coordinator
 
 - **Step 0: done.** Committed as `456b4f4`, tagged `step-0` and pushed. Details in [docs/STATUS.md](docs/STATUS.md).
 - **Step 1:** Ollama answers, the PDF dataset, a golden test set, the full baseline eval (PRD §9, Step 1). Run it as the waves in [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md): 0 (foundation) → A (4 parallel tasks) → B (2) → C (2) → D (eval run), with a commit after each verified wave. **Done and signed off by the owner** (2026-12-16): all waves (0, A, B, C, D) verified, the owner checked 5 random answers (all correct) and everything else in Step 1, committed as `1bebd11`, tagged `step-1` and pushed.
-- **Step 2 (next):** retrieval upgrades (reranker and others) and the ablation table (PRD §9, Step 2). Not split into waves yet. First job: re-judge R2 on test at judge `num_ctx` 4096 (local, free, about 20 min) so every row uses the same judge settings. The baseline to beat: R2 EvR@5 0.535, and R0 dense alone is clearly better at 0.619, so the top 5 is what needs fixing; R2 EvR@20 is 0.792. Open issues to consider: soft refusals not detected, "gold cited" undercounts, the judge looks lenient (STATUS Known issues).
+- **Step 2 (in progress):** retrieval upgrades (reranker and others) and the ablation table (PRD §9, Step 2), as the waves in [docs/STEP2_PLAN.md](docs/STEP2_PLAN.md): 0 (foundation + R2 re-judge) → A (4: sparse/hybrid index, reranker, multi-query, cleanup + spot-check) → B (2: hybrid retrieval + configs, eval ablation) → C (ablation run, best config).
+  - **Wave 0 and Wave A: done, not committed.** Wave 0's files: `package.json`, `package-lock.json`, `src/config.js`, `src/types.js`, `test/smoke.test.js`, `docs/STEP2_PLAN.md`, `results/2026-12-16-test-r2-judge4096/`. Wave A's: `src/retrieval/sparseEncoder.js`, `src/store/qdrantStore.js`, `src/index.js`, `src/providers/rerank/`, `scripts/models-download.js`, `src/retrieval/rewrite.js`, `src/prompts/rewrite.v1.js`, `scripts/qdrant-cleanup.js`, `src/eval/spotcheck.js`, `test/helpers/fakeQdrant.js` and their tests; plus `docs/STATUS.md` and `CLAUDE.md`. The owner decides one commit or two (Wave 0, then Wave A).
+  - **Wave B next** (B1 hybrid retrieval + configs, B2 eval ablation). Hand-offs from Wave A are in STATUS: B1 extends `fakeQdrant` with sparse/prefetch queries, handles an empty sparse query vector, reranks the `searchText` form rebuilt from the payload, times the rewrite call, and for R4 checks refusals on the rerank score against the original question; B2 frees the reranker (~2 GB) before the gemma judge loads.
+  - The baseline to beat: R2 EvR@5 0.535, and R0 dense alone is clearly better at 0.619, so the top 5 is what needs fixing; R2 EvR@20 is 0.792. Open issues to consider: soft refusals not detected, "gold cited" undercounts, the judge looks lenient (STATUS Known issues).
 - **Steps 3–4:** API and UI → presentation.
 
 Each step in PRD §9 has MUST/SHOULD/STRETCH items, acceptance checks you can run, and its own commit.

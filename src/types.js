@@ -100,8 +100,8 @@ export {};
 // ---------------------------------------------------------------------------------------------------------
 
 /**
- * Named retrieval configurations (PRD §8.2). Step 1 builds R0, R1m and R2.
- * @typedef {"R0" | "R1m" | "R2" | "R1q" | "R2n" | "R3" | "R4"} RetrievalConfigId
+ * Named retrieval configurations (PRD §8.2). Step 1 built R0, R1m and R2; Step 2 adds R1q, R2n, R2-t, R3, R4.
+ * @typedef {"R0" | "R1m" | "R2" | "R1q" | "R2n" | "R2-t" | "R3" | "R4"} RetrievalConfigId
  */
 
 /**
@@ -112,6 +112,8 @@ export {};
  * @property {ChunkPayload} payload
  * @property {number} score - The producer's own score: cosine (dense), BM25, RRF or reranker. Scales differ.
  * @property {"dense" | "bm25" | "sparse" | "rrf" | "rerank"} source
+ * @property {number} [fusedScore] - Step 2, R3/R4: the RRF score before reranking.
+ * @property {number} [rerankScore] - Step 2, R3/R4: the reranker's score (equals `score` when source is "rerank").
  */
 
 // ---------------------------------------------------------------------------------------------------------
@@ -191,10 +193,31 @@ export {};
  */
 
 /**
- * Cross-encoder reranker (Step 2).
- * @typedef {object} Reranker
+ * Cross-encoder reranker (Step 2, PRD D11): providers/rerank/. Local and free; the model loads once per
+ * process, on first use (lazy singleton).
+ * @typedef {object} RerankerProvider
  * @property {string} id - e.g. "Xenova/bge-reranker-base:q8".
- * @property {(query: string, passages: string[]) => Promise<number[]>} score - One score per passage, same order.
+ * @property {string} model - RERANKER_MODEL.
+ * @property {string} dtype - RERANKER_DTYPE, e.g. "q8".
+ * @property {() => Promise<void>} warmup - Loads the model now (models:download, eval phases).
+ * @property {(query: string, passages: string[]) => Promise<number[]>} rerank
+ *   One score per passage, in input order; higher is more relevant. The provider documents the scale
+ *   (logit or sigmoid); RERANK_MIN_SCORE is tuned on that scale.
+ */
+
+/**
+ * Multi-query rewriter (Step 2 SHOULD, R4): retrieval/rewrite.js, through an LLMProvider.
+ * @typedef {object} QueryRewriter
+ * @property {(question: string, n: number) => Promise<string[]>} rewrite
+ *   Up to n rewrites, deduplicated, without the original question (the caller adds it first). Never throws
+ *   for invalid model output: it returns [] and the caller retrieves with the original question alone.
+ */
+
+/**
+ * A sparse vector for Qdrant (Step 2, PRD D10): retrieval/sparseEncoder.js.
+ * @typedef {object} SparseVector
+ * @property {number[]} indices - fnv1a32 term hashes: unique and ascending.
+ * @property {number[]} values - Same length as indices; > 0. BM25-TF for documents, 1 per query term.
  */
 
 // ---------------------------------------------------------------------------------------------------------

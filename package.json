@@ -18,11 +18,16 @@
     "eval": "node src/eval/run.js",
     "report": "node src/eval/report.js",
     "eval:bm25": "node src/eval/bm25Eval.js",
+    "eval:ablation": "node src/eval/ablation.js",
+    "eval:spotcheck": "node src/eval/spotcheck.js",
+    "models:download": "node scripts/models-download.js",
+    "qdrant:cleanup": "node scripts/qdrant-cleanup.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "@qdrant/js-client-rest": "^1.20.0",
     "dotenv": "^18.0.10",
     "gpt-tokenizer": "^4.1.2",

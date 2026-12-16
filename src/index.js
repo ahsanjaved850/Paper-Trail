@@ -1,10 +1,18 @@
 #!/usr/bin/env node
-// npm run index [-- --dry-run] [-- --yes]
+// npm run index [-- --dry-run] [-- --yes] [-- --collection <name>]
 //
 // Manifest-driven indexing (SYSTEM_DESIGN §5): every corpus paper in data/papers.manifest.json goes
 // loadPdf → cleanPdfText → chunkPaper → preparePaperChunks (loadPaperChunks, the same chunks the in-memory
 // BM25 reads), is embedded through the EmbeddingProvider (cached, ledgered) and written to the Qdrant
 // collection collectionName() (e.g. rag_papers__te3s_1536__section_v1__dense).
+//
+// --collection picks the target: the dense collection (the default, unchanged since Step 1) or
+// HYBRID_COLLECTION (rag_papers__te3s_1536__section_v1__hybrid, Step 2). For the hybrid collection every chunk
+// also gets a sparse BM25-TF vector (retrieval/sparseEncoder.js) from the same `searchText` that is embedded;
+// all chunks are encoded together first, because the document values depend on the corpus' average chunk
+// length. The dense vectors come from the same embedding cache, so moving to the hybrid collection makes no
+// paid embedding request once the dense collection was indexed. --dry-run also prints the sparse stats
+// (avgdl, vocabulary size, hash collisions).
 //
 // Spend guard (PRD C1): before anything is sent, the texts not yet in the embed cache are counted and
 // priced. --dry-run prints that estimate and stops (no API call, no Qdrant call). Above EMBED_MAX_USD the
@@ -19,33 +27,81 @@
 import fs from "node:fs";
 import {fileURLToPath} from "node:url";
 import {getQdrant} from "./clients.js";
-import {EMBED_MAX_USD, SPEND_LEDGER_PATH} from "./config.js";
+import {EMBED_MAX_USD, HYBRID_COLLECTION, SPEND_LEDGER_PATH} from "./config.js";
 import {loadPapers, paperId as paperIdOf} from "./ingest/manifest.js";
 import {loadPaperChunks} from "./prepareChunks.js";
 import {getEmbeddingProvider} from "./providers/embedding/index.js";
 import {checkSpendCap, formatUsd, summarizeSpend} from "./spendGuard.js";
-import {collectionSpec, countPoints, describeError, ensureCollection, replacePaperPoints, toPoints} from "./store/qdrantStore.js";
+import {encodeDocuments} from "./retrieval/sparseEncoder.js";
+import {collectionSpec, countPoints, describeError, ensureCollection, isHybrid, replacePaperPoints, toPoints} from "./store/qdrantStore.js";
 
 /** @typedef {import("./types.js").Paper} Paper */
 /** @typedef {import("./types.js").PreparedChunk} PreparedChunk */
 /** @typedef {import("./types.js").EmbeddingProvider} EmbeddingProvider */
 /** @typedef {import("./store/qdrantStore.js").QdrantLike} QdrantLike */
 /** @typedef {import("./store/qdrantStore.js").CollectionSpec} CollectionSpec */
+/** @typedef {import("./retrieval/sparseEncoder.js").EncodedDocuments} EncodedDocuments */
+/** @typedef {import("./types.js").SparseVector} SparseVector */
 
-const USAGE = "Usage: npm run index [-- --dry-run] [-- --yes]";
+const USAGE = "Usage: npm run index [-- --dry-run] [-- --yes] [-- --collection <name>]";
 
 /**
  * @param {string[]} argv - process.argv.slice(2)
- * @returns {{ dryRun: boolean, yes: boolean }}
+ * @returns {{ dryRun: boolean, yes: boolean, collection?: string }} `collection` only when --collection was given.
  */
 export function parseArgs(argv) {
+    /** @type {{ dryRun: boolean, yes: boolean, collection?: string }} */
     const opts = {dryRun: false, yes: false};
-    for (const arg of argv) {
+    for (let i = 0; i < argv.length; i++) {
+        const arg = argv[i];
         if (arg === "--dry-run") opts.dryRun = true;
         else if (arg === "--yes") opts.yes = true;
-        else throw new Error(`Unknown argument "${arg}". ${USAGE}`);
+        else if (arg === "--collection" || arg.startsWith("--collection=")) {
+            if (opts.collection !== undefined) throw new Error(`--collection was given twice. ${USAGE}`);
+            const value = arg === "--collection" ? argv[++i] : arg.slice("--collection=".length);
+            if (!value || value.startsWith("--")) throw new Error(`--collection needs a collection name. ${USAGE}`);
+            opts.collection = value;
+        } else throw new Error(`Unknown argument "${arg}". ${USAGE}`);
     }
     return opts;
+}
+
+/**
+ * The spec for a collection name given on the command line: the dense collection or HYBRID_COLLECTION.
+ * @param {string} name
+ * @returns {CollectionSpec}
+ * @throws {Error} For any other name (indexing never writes into a collection that is not ours).
+ */
+export function specForCollection(name) {
+    const dense = collectionSpec();
+    if (name === dense.name) return dense;
+    if (name === HYBRID_COLLECTION) return collectionSpec({mode: "hybrid"});
+    throw new Error(`Unknown collection "${name}". --collection accepts "${dense.name}" (dense, the default) or "${HYBRID_COLLECTION}" (hybrid).`);
+}
+
+/**
+ * @param {number} n
+ * @param {number} [digits]
+ * @returns {string}
+ */
+function fmtNum(n, digits = 1) {
+    return n.toLocaleString("en-US", {minimumFractionDigits: digits, maximumFractionDigits: digits});
+}
+
+/**
+ * The sparse stats lines printed for a hybrid collection.
+ * @param {EncodedDocuments} enc
+ * @returns {string[]}
+ */
+export function sparseStatsLines(enc) {
+    const lines = [
+        `Sparse vectors (${enc.version}, k1 ${enc.params.k1}, b ${enc.params.b}): ${fmtInt(enc.chunks)} chunks, ${fmtInt(enc.totalTokens)} tokens, avgdl ${fmtNum(enc.avgdl, 2)} tokens per chunk.`,
+        `Vocabulary: ${fmtInt(enc.vocabularySize)} terms. Hash collisions: ${fmtInt(enc.collisions)} term(s) share an fnv1a32 index with another term` +
+            (enc.collisionGroups.length > 0 ? ` (${enc.collisionGroups.length} index(es); merged inside a chunk ${fmtInt(enc.mergedEntries)} time(s)).` : "."),
+    ];
+    for (const group of enc.collisionGroups.slice(0, 10)) lines.push(`  index ${group.index}: ${group.terms.join(", ")}`);
+    if (enc.collisionGroups.length > 10) lines.push(`  … and ${enc.collisionGroups.length - 10} more.`);
+    return lines;
 }
 
 /**
@@ -59,10 +115,11 @@ function fmtInt(n) {
 /**
  * @typedef {object} IndexDeps
  * @property {Paper[]} [papers] - Default: the manifest's corpus papers.
+ * @property {(chunks: PreparedChunk[]) => EncodedDocuments} [encodeSparse] - Default encodeDocuments (hybrid collections only).
  * @property {(paper: Paper) => Promise<{ chunks: PreparedChunk[] }>} [loadChunks] - Default loadPaperChunks.
  * @property {EmbeddingProvider} [embedder] - Default: the shared provider.
  * @property {QdrantLike} [qdrant] - Default: the shared lazy client (created only when writing).
- * @property {CollectionSpec} [spec] - Default collectionSpec().
+ * @property {CollectionSpec} [spec] - Default: the spec of --collection (specForCollection), else collectionSpec(). Tests pass one; it wins over --collection.
  * @property {string} [ledgerPath] - Ledger to read before and after, to report this run's spend. Must be the embedder's.
  * @property {number} [maxUsd] - Default EMBED_MAX_USD.
  * @property {(line: string) => void} [log]
@@ -85,7 +142,14 @@ export async function run(argv, deps = {}) {
         return 1;
     }
 
-    const spec = deps.spec ?? collectionSpec();
+    let spec;
+    try {
+        spec = deps.spec ?? (opts.collection !== undefined ? specForCollection(opts.collection) : collectionSpec());
+    } catch (e) {
+        error(e.message);
+        return 1;
+    }
+    const hybrid = isHybrid(spec);
     const ledgerPath = deps.ledgerPath ?? SPEND_LEDGER_PATH;
     const loadChunks = deps.loadChunks ?? ((paper) => loadPaperChunks(paper));
     let papers;
@@ -97,7 +161,7 @@ export async function run(argv, deps = {}) {
         error(`Indexing failed: ${e.message}`);
         return 1;
     }
-    log(`Indexing ${papers.length} papers into "${spec.name}" (${spec.metadata.embeddingModel}, ${spec.dim}-d, chunker ${spec.metadata.chunker})${opts.dryRun ? " — dry run" : ""}.`);
+    log(`Indexing ${papers.length} papers into "${spec.name}" (${hybrid ? "hybrid: dense + sparse, " : ""}${spec.metadata.embeddingModel}, ${spec.dim}-d, chunker ${spec.metadata.chunker})${opts.dryRun ? " — dry run" : ""}.`);
 
     // 1. Chunk every paper (offline). A paper that fails is reported and skipped.
     /** @type {Array<{ paper: Paper, paperId: string, chunks: PreparedChunk[] }>} */
@@ -139,11 +203,33 @@ export async function run(argv, deps = {}) {
     const guard = checkSpendCap(payEst, {maxUsd: deps.maxUsd ?? EMBED_MAX_USD, yes: opts.yes});
     log(guard.message);
 
+    // 2b. Hybrid only: sparse vectors for every chunk at once (avgdl is a corpus statistic), offline.
+    /** @type {Map<string, SparseVector> | null} */
+    let sparseById = null;
+    if (hybrid) {
+        try {
+            const allChunks = prepared.flatMap((p) => p.chunks);
+            const enc = (deps.encodeSparse ?? encodeDocuments)(allChunks);
+            if (enc.vectors.length !== allChunks.length) throw new Error(`the sparse encoder returned ${enc.vectors.length} vectors for ${allChunks.length} chunks`);
+            sparseById = new Map(allChunks.map((c, i) => [c.chunkId, enc.vectors[i]]));
+            for (const line of sparseStatsLines(enc)) log(line);
+        } catch (e) {
+            error(`Indexing failed: sparse encoding: ${e.message}`);
+            return 1;
+        }
+    }
+
     if (opts.dryRun) {
         log("Dry run: no API call was made and nothing was written to Qdrant.");
         return failures.length > 0 ? 1 : 0;
     }
     if (!guard.allowed) return 1;
+    if (hybrid && failures.length > 0) {
+        // avgdl is a corpus statistic baked into every sparse value: writing the other papers with an avgdl over
+        // fewer chunks would leave the collection with two normalisations (the failed papers' old points keep theirs).
+        error(`Indexing failed: the hybrid collection needs every paper (the sparse values depend on the corpus' average chunk length); nothing was written. Fix ${failures.map((f) => f.paperId).join(", ")} and re-run.`);
+        return 1;
+    }
 
     // 3. Collection first: a config mismatch or bad credentials stop the run before anything is paid for.
     const before = summarizeSpend({ledgerPath}).total;
@@ -163,7 +249,7 @@ export async function run(argv, deps = {}) {
     for (const {paper, paperId, chunks} of prepared) {
         try {
             const vectors = await embedder.embed(chunks.map((c) => c.searchText), {caller: "index"});
-            const points = toPoints(chunks, vectors);
+            const points = toPoints(chunks, vectors, sparseById ? chunks.map((c) => sparseById.get(c.chunkId)) : undefined);
             const {batches} = await replacePaperPoints({paperId, points, name: spec.name, client: qdrant});
             const stored = await countPoints({name: spec.name, paperId, client: qdrant});
             if (stored !== chunks.length) throw new Error(`Qdrant holds ${stored} points for this paper, expected ${chunks.length}`);

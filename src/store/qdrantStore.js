@@ -1,11 +1,16 @@
 import {getQdrant} from "../clients.js";
-import {CHUNKER, EMBEDDING_DIM, EMBEDDING_MODEL, QDRANT_UPSERT_BATCH, collectionName} from "../config.js";
+import {CHUNKER, EMBEDDING_DIM, EMBEDDING_MODEL, QDRANT_UPSERT_BATCH, SPARSE_ENCODER_VERSION, collectionName} from "../config.js";
+import {sparseVectorProblems} from "../retrieval/sparseEncoder.js";
 
 // Qdrant storage for paper chunks (SYSTEM_DESIGN §4.3, PRD §10.2). Replaces storeEmbedding.js.
 //
 // - One collection per (embedding model, dim, chunker, mode): collectionName() from config.js, e.g.
 //   rag_papers__te3s_1536__section_v1__dense.
-// - One named vector, `dense` (cosine). The collection's metadata records model, dim, chunker and mode,
+// - Two modes (Step 2, PRD D10):
+//   - dense: one named vector, `dense` (cosine), and no sparse vector;
+//   - hybrid (HYBRID_COLLECTION): the same `dense` vector plus a named sparse vector, `sparse`, with
+//     `modifier: "idf"` (client-side BM25-TF values from retrieval/sparseEncoder.js; Qdrant applies the IDF).
+//   The collection's metadata records model, dim, chunker and mode (hybrid also the sparse encoder version),
 //   and ensureCollection() checks the vector config AND the metadata every time it reuses a collection:
 //   a mismatch is refused with a message naming it, never silently written into.
 // - Payload indexes on `paperId` (keyword) and `year` (integer).
@@ -18,6 +23,7 @@ import {CHUNKER, EMBEDDING_DIM, EMBEDDING_MODEL, QDRANT_UPSERT_BATCH, collection
 
 /** @typedef {import("../types.js").ChunkPayload} ChunkPayload */
 /** @typedef {import("../types.js").PreparedChunk} PreparedChunk */
+/** @typedef {import("../types.js").SparseVector} SparseVector */
 
 /**
  * The part of the Qdrant client this module uses (lets tests pass a mock).
@@ -34,6 +40,10 @@ import {CHUNKER, EMBEDDING_DIM, EMBEDDING_MODEL, QDRANT_UPSERT_BATCH, collection
 
 /** Name of the dense named vector in every paper collection. */
 export const DENSE_VECTOR = "dense";
+/** Name of the sparse named vector in a hybrid collection. */
+export const SPARSE_VECTOR = "sparse";
+/** Qdrant applies the IDF to the sparse vector at query time (the documents carry BM25-TF values only). */
+export const SPARSE_MODIFIER = "idf";
 /** Qdrant's distance name for cosine similarity. */
 export const DISTANCE = "Cosine";
 /** Bumped if the point layout (vector names, payload fields) ever changes incompatibly. */
@@ -45,23 +55,38 @@ export const PAYLOAD_INDEXES = Object.freeze([
 ]);
 
 /**
- * @typedef {object} CollectionSpec
- * @property {string} name
- * @property {number} dim
- * @property {{ embeddingModel: string, embeddingDim: number, chunker: string, mode: "dense", schemaVersion: number }} metadata
+ * The metadata recorded on a collection and checked on every reuse. `sparseEncoder` is set on hybrid
+ * collections only (a dense collection's metadata is unchanged since Step 1).
+ * @typedef {{ embeddingModel: string, embeddingDim: number, chunker: string, mode: "dense" | "hybrid", schemaVersion: number, sparseEncoder?: string }} CollectionMetadata
  */
 
 /**
- * What a paper collection must look like for this model, dim and chunker.
- * @param {{ model?: string, dim?: number, chunker?: string, name?: string }} [opts] - Defaults from config.js.
+ * @typedef {object} CollectionSpec
+ * @property {string} name
+ * @property {number} dim
+ * @property {CollectionMetadata} metadata
+ */
+
+/**
+ * What a paper collection must look like for this model, dim, chunker and mode.
+ * @param {{ model?: string, dim?: number, chunker?: string, name?: string, mode?: "dense" | "hybrid", sparseEncoder?: string }} [opts] -
+ *   Defaults from config.js; mode "dense". `sparseEncoder` (hybrid only) defaults to SPARSE_ENCODER_VERSION.
  * @returns {CollectionSpec}
  */
-export function collectionSpec({model = EMBEDDING_MODEL, dim = EMBEDDING_DIM, chunker = CHUNKER, name} = {}) {
-    return {
-        name: name ?? collectionName({model, dim, chunker, mode: "dense"}),
-        dim,
-        metadata: {embeddingModel: model, embeddingDim: dim, chunker, mode: "dense", schemaVersion: STORE_SCHEMA_VERSION},
-    };
+export function collectionSpec({model = EMBEDDING_MODEL, dim = EMBEDDING_DIM, chunker = CHUNKER, name, mode = "dense", sparseEncoder = SPARSE_ENCODER_VERSION} = {}) {
+    if (mode !== "dense" && mode !== "hybrid") throw new Error(`collectionSpec: mode must be "dense" or "hybrid", got ${JSON.stringify(mode)}.`);
+    /** @type {CollectionMetadata} */
+    const metadata = {embeddingModel: model, embeddingDim: dim, chunker, mode, schemaVersion: STORE_SCHEMA_VERSION};
+    if (mode === "hybrid") metadata.sparseEncoder = sparseEncoder;
+    return {name: name ?? collectionName({model, dim, chunker, mode}), dim, metadata};
+}
+
+/**
+ * @param {CollectionSpec} spec
+ * @returns {boolean} True for a collection with dense + sparse vectors.
+ */
+export function isHybrid(spec) {
+    return spec?.metadata?.mode === "hybrid";
 }
 
 /**
@@ -85,13 +110,24 @@ export function collectionProblems(info, spec) {
         if (dense.size !== spec.dim) problems.push(`vectors.${DENSE_VECTOR}.size: expected ${spec.dim}, found ${dense.size}`);
         if (dense.distance !== DISTANCE) problems.push(`vectors.${DENSE_VECTOR}.distance: expected ${DISTANCE}, found ${dense.distance}`);
         const extra = Object.keys(vectors).filter((k) => k !== DENSE_VECTOR);
-        if (extra.length > 0) problems.push(`vectors: unexpected named vector(s) ${extra.join(", ")} in a dense collection`);
+        if (extra.length > 0) problems.push(`vectors: unexpected named vector(s) ${extra.join(", ")} in a ${isHybrid(spec) ? "hybrid" : "dense"} collection`);
     }
-    const sparse = params.sparse_vectors;
-    if (sparse && typeof sparse === "object" && Object.keys(sparse).length > 0) {
-        problems.push(`sparse_vectors: a dense collection has none, found ${Object.keys(sparse).join(", ")}`);
+    const sparse = params.sparse_vectors && typeof params.sparse_vectors === "object" ? params.sparse_vectors : {};
+    const sparseNames = Object.keys(sparse);
+    if (!isHybrid(spec)) {
+        if (sparseNames.length > 0) problems.push(`sparse_vectors: a dense collection has none, found ${sparseNames.join(", ")}`);
+    } else if (!sparse[SPARSE_VECTOR]) {
+        problems.push(`sparse_vectors: no sparse vector "${SPARSE_VECTOR}" (found: ${sparseNames.join(", ") || "none"})`);
+    } else {
+        const modifier = sparse[SPARSE_VECTOR].modifier ?? "none";
+        if (modifier !== SPARSE_MODIFIER) problems.push(`sparse_vectors.${SPARSE_VECTOR}.modifier: expected ${SPARSE_MODIFIER}, found ${modifier}`);
+        const extra = sparseNames.filter((k) => k !== SPARSE_VECTOR);
+        if (extra.length > 0) problems.push(`sparse_vectors: unexpected sparse vector(s) ${extra.join(", ")} in a hybrid collection`);
     }
     const metadata = info?.config?.metadata ?? {};
+    if (!isHybrid(spec) && metadata.sparseEncoder !== undefined) {
+        problems.push(`metadata.sparseEncoder: a dense collection has none, found ${JSON.stringify(metadata.sparseEncoder)}`);
+    }
     for (const [key, expected] of Object.entries(spec.metadata)) {
         if (metadata[key] !== expected) {
             problems.push(`metadata.${key}: expected ${JSON.stringify(expected)}, found ${metadata[key] === undefined ? "nothing" : JSON.stringify(metadata[key])}`);
@@ -113,10 +149,11 @@ export async function ensureCollection({spec = collectionSpec(), client = getQdr
     let created = false;
     let info;
     if (!exists) {
-        await client.createCollection(spec.name, {
-            vectors: {[DENSE_VECTOR]: {size: spec.dim, distance: DISTANCE}},
-            metadata: spec.metadata,
-        });
+        /** @type {Record<string, any>} */
+        const body = {vectors: {[DENSE_VECTOR]: {size: spec.dim, distance: DISTANCE}}};
+        if (isHybrid(spec)) body.sparse_vectors = {[SPARSE_VECTOR]: {modifier: SPARSE_MODIFIER}};
+        body.metadata = spec.metadata;
+        await client.createCollection(spec.name, body);
         created = true;
         info = await client.getCollection(spec.name);
     } else {
@@ -125,7 +162,8 @@ export async function ensureCollection({spec = collectionSpec(), client = getQdr
         if (problems.length > 0) {
             throw new Error(
                 `Qdrant collection "${spec.name}" exists with a different config; refusing to write into it:\n  - ${problems.join("\n  - ")}\n` +
-                `Delete the collection, or change COLLECTION_PREFIX / EMBEDDING_MODEL / CHUNKER so a new collection is used.`
+                `Delete the collection, or change COLLECTION_PREFIX / EMBEDDING_MODEL / CHUNKER so a new collection is used` +
+                (isHybrid(spec) ? ` (a SPARSE_ENCODER_VERSION change needs a new or emptied hybrid collection).` : `.`)
             );
         }
     }
@@ -139,15 +177,21 @@ export async function ensureCollection({spec = collectionSpec(), client = getQdr
 }
 
 /**
- * Qdrant points for prepared chunks: id = chunkId, vector {dense}, payload = ChunkPayload (no searchText).
+ * Qdrant points for prepared chunks: id = chunkId, vector {dense} (plus {sparse} for a hybrid collection),
+ * payload = ChunkPayload (no searchText).
  * @param {PreparedChunk[]} chunks
- * @param {number[][]} vectors - One per chunk, same order.
- * @returns {Array<{ id: string, vector: Record<string, number[]>, payload: ChunkPayload }>}
- * @throws {Error} On a length mismatch or a repeated chunkId (two points would overwrite each other).
+ * @param {number[][]} vectors - Dense vectors, one per chunk, same order.
+ * @param {SparseVector[]} [sparseVectors] - Hybrid collections only: one per chunk, same order (encodeDocuments().vectors).
+ * @returns {Array<{ id: string, vector: Record<string, number[] | SparseVector>, payload: ChunkPayload }>}
+ * @throws {Error} On a length mismatch, a repeated chunkId (two points would overwrite each other) or an
+ *   invalid sparse vector (indices not unique and ascending, values not > 0).
  */
-export function toPoints(chunks, vectors) {
+export function toPoints(chunks, vectors, sparseVectors) {
     if (chunks.length !== vectors.length) {
         throw new Error(`toPoints: ${chunks.length} chunks but ${vectors.length} vectors.`);
+    }
+    if (sparseVectors !== undefined && sparseVectors.length !== chunks.length) {
+        throw new Error(`toPoints: ${chunks.length} chunks but ${sparseVectors.length} sparse vectors.`);
     }
     const seen = new Set();
     return chunks.map((chunk, i) => {
@@ -156,7 +200,14 @@ export function toPoints(chunks, vectors) {
         }
         if (seen.has(chunk.chunkId)) throw new Error(`toPoints: chunkId ${chunk.chunkId} appears twice; points would overwrite each other.`);
         seen.add(chunk.chunkId);
-        return {id: chunk.chunkId, vector: {[DENSE_VECTOR]: vectors[i]}, payload: {...chunk.payload}};
+        /** @type {Record<string, number[] | SparseVector>} */
+        const vector = {[DENSE_VECTOR]: vectors[i]};
+        if (sparseVectors !== undefined) {
+            const problems = sparseVectorProblems(sparseVectors[i]);
+            if (problems.length > 0) throw new Error(`toPoints: chunk ${chunk.chunkId} has an invalid sparse vector: ${problems.slice(0, 3).join("; ")}.`);
+            vector[SPARSE_VECTOR] = {indices: [...sparseVectors[i].indices], values: [...sparseVectors[i].values]};
+        }
+        return {id: chunk.chunkId, vector, payload: {...chunk.payload}};
     });
 }
 
