@@ -65,10 +65,10 @@ export const CACHE_DIR = path.join(PROJECT_ROOT, ".cache");
 export const SPEND_LEDGER_PATH = path.join(CACHE_DIR, "spend.jsonl");
 
 /**
- * Documents to index and search.
- * - `id`: project-relative path with forward slashes, e.g. "src/docs/altman.txt". It is the same on
- *   every machine, so it is what we store as `filePath` in Qdrant and BM25 payloads, hash into point ids,
- *   and show in citations.
+ * The 4 sample bios, used only by `npm run eval:bm25` (in-memory BM25, no Qdrant). The paper pipeline
+ * indexes and searches the papers in data/papers.manifest.json instead.
+ * - `id`: project-relative path with forward slashes, e.g. "src/docs/altman.txt": the BM25 payload's
+ *   `filePath`.
  * - `path`: absolute path on this machine, used only to read the file.
  * - `title`: who or what the document is about. It is put in front of every chunk before embedding and
  *   BM25 ("Jason Statham — Personal life: ...") so chunks like "He holds a black belt in karate." still
@@ -90,9 +90,6 @@ export const DOCUMENTS = [
 // ---------------------------------------------------------------------------------------------------------
 // Qdrant
 // ---------------------------------------------------------------------------------------------------------
-/** LEGACY: collection used by the 4-bio baseline. C1 switches indexing and retrieval to collectionName(). */
-export const COLLECTION_NAME = "papertrail";
-
 /** Prefix of every paper collection (env override). */
 export const COLLECTION_PREFIX = envString("COLLECTION_PREFIX", "rag_papers");
 /** Points per Qdrant upsert request; each batch is retried once (PRD §10.2). */
@@ -127,8 +124,6 @@ export function collectionName({model = EMBEDDING_MODEL, dim = EMBEDDING_DIM, ch
 export const EMBEDDING_PROVIDER = envString("EMBEDDING_PROVIDER", "openai");
 export const EMBEDDING_MODEL = envString("EMBEDDING_MODEL", "text-embedding-3-small");
 export const EMBEDDING_DIM = 1536; // must match the Qdrant collection's vector size
-/** LEGACY: batch size used by createEmbeddings.js (deleted in C1). The provider uses the two limits below. */
-export const EMBEDDING_BATCH_SIZE = 100;
 /** API limit: at most 2048 inputs per request. */
 export const EMBEDDING_MAX_INPUTS_PER_REQUEST = 2048;
 /** API limit is 300k tokens per request; 250k leaves margin because our local token count can differ slightly. */
@@ -179,9 +174,6 @@ export const REFUSAL_SENTENCE = "I don't know based on the provided papers.";
 /** Prompt versions: part of every cache key and results file, so a prompt change never reuses old outputs. */
 export const ANSWER_PROMPT_VERSION = "answer.v1";
 export const JUDGE_PROMPT_VERSION = "judge.v1";
-
-/** LEGACY: the paid OpenAI chat model used by generateResponse.js. C1 deletes both. */
-export const LEGACY_OPENAI_CHAT_MODEL = "gpt-6-luna";
 
 // ---------------------------------------------------------------------------------------------------------
 // Dataset download (arXiv)

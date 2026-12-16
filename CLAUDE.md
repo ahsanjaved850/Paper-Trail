@@ -8,7 +8,7 @@ PaperTrail is a portfolio RAG project: hybrid retrieval with citations, backed b
 
 - **Never read, print or edit `.env`.** It holds real keys (`OPENAI_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`). Only `.env.example`, with blank values, is committed.
 - **No paid LLM calls.** OpenAI embeddings (`text-embedding-3-small`) are the only paid API the owner has approved. Answers and the eval judge will run on local Ollama models.
-- **Ask before running anything that touches the network or costs money**: `npm run index` (OpenAI embeddings plus Qdrant writes), `npm run ask`, and `npm run data:download` (arXiv). Until task C1 lands, `ask` still runs the old pipeline, which calls the OpenAI Responses API for the answer: a paid LLM call. Local Ollama calls are free.
+- **Ask before running anything that touches the network or costs money**: `npm run index -- --yes` (OpenAI embeddings plus Qdrant writes; $0.00 when everything is cached), `npm run ask` (one tiny paid query embedding plus a Qdrant search), `npm run data:download` (arXiv), and any read of Qdrant. `npm run index -- --dry-run` makes no API or Qdrant call and needs no approval. Local Ollama calls are free.
 - **Commit and push only when the owner says so.** Before committing, check that `.env` isn't staged and scan the staged files for hardcoded keys.
 - **Parallel work only in waves, on separate files.** Several terminals may work at once only on tasks from the same wave of a plan such as [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md), and each edits only the files its task owns. Verify the whole wave (typecheck, tests, the wave's checks) before the next wave starts. Never let two agents edit the same file. Without such a plan, work in sequence.
 - Keep the owner's personal details out of anything sent to outside services (User-Agents, URLs, payloads).
@@ -20,8 +20,9 @@ npm install
 npm run typecheck   # tsc --noEmit over src/, scripts/, test/ (allowJs + checkJs, strict: false)
 npm test            # vitest, offline (test/**/*.test.js); one file: npx vitest run test/<file>
 npm run eval:bm25   # local BM25 eval: hit@1 / hit@5 plus off-topic checks; no network
-npm run index       # PAID + network: embed the docs and upsert them into Qdrant
-npm run ask         # PAID + network until C1: the example question in src/papertrail/query.js
+npm run index -- --dry-run   # offline: chunk the 20 papers, print the embedding cost estimate
+npm run index -- --yes       # PAID + network: embed (cached after the first run) and upsert into Qdrant
+npm run ask -- "<question>" [--config R0|R1m|R2] [--json]   # PAID (tiny) + network + local Ollama
 ```
 
 Also working: `npm run data:download` (network: arXiv; re-runs make 0 requests), `npm run spend` (ledger total), `npm run eval:validate [-- --schema-only] [--min-reviewed 40]`, `npm run ingest:stats` (offline: PDFs → `data/text/`, chunk stats, embedding cost estimate). Not written yet: `eval` and `report` (D). Run `node --check <file>` for a quick syntax check.
@@ -29,7 +30,7 @@ Also working: `npm run data:download` (network: arXiv; re-runs make 0 requests),
 ## Stack
 
 - Node v26, ESM (`"type": "module"`), plain JavaScript type-checked by TypeScript 7 (`tsconfig.json`: `noEmit`, `strict: false`).
-- `openai` 7.x for embeddings (and, until C1, the old answer path), `@qdrant/js-client-rest` 1.20 on Qdrant Cloud's free tier, `dotenv`, `ollama` (local LLMs), `unpdf` (PDF text), `zod` (structured output), `gpt-tokenizer` (token counts). Dev: `typescript` 7, `vitest` 5.
+- `openai` 7.x for embeddings only, `@qdrant/js-client-rest` 1.20 on Qdrant Cloud's free tier, `dotenv`, `ollama` (local LLMs), `unpdf` (PDF text), `zod` (structured output), `gpt-tokenizer` (token counts). Dev: `typescript` 7, `vitest` 5.
 - Machine: Apple M4, 16 GB. Ollama 0.40.22 installed, with `qwen3.5:9b-q4_K_M` and `gemma4:12b-it-qat` pulled (speeds in [docs/STATUS.md](docs/STATUS.md)). Docker is not installed (it isn't needed).
 
 ## Layout
@@ -39,14 +40,21 @@ src/papertrail/         the pipeline (renamed from src/basic-rag/ on 2026-12-15)
   config.js             every constant: paths, collection naming, models, prices, chunking, retrieval and eval knobs
   env.js, clients.js    lazy per-provider env validation (loads <root>/.env) and lazy OpenAI/Qdrant clients
   types.js              shared JSDoc shapes (Paper, PreparedChunk, RankedResult, providers, Citation, Trace, GoldenItem)
-  ingest/normalizeText.js   the one text normaliser (NFKC, quotes, dashes, whitespace, de-hyphenation, match index)
-  loadDocument.js → cleanText.js → chunkingDoc.js → prepareChunks.js     shared chunk preparation
-  createEmbeddings.js, storeEmbedding.js, index.js                        indexing
-  retrieveChunks.js (dense), retrieveBM25.js, rrf.js, buildContext.js,
-  generateResponse.js, query.js                                           querying
+  ingest/               manifest.js, loadPdf.js → cleanPdfText.js → chunkPaper.js; normalizeText.js (the one normaliser)
+  prepareChunks.js      paper mode (loadPaperChunks, feeds both retrievers) and .txt mode (bios, eval:bm25 only)
+  providers/            embedding/ (OpenAI + cache + spend guard), llm/ (Ollama)
+  spendGuard.js, cache.js   spend ledger and caps; JSONL disk cache
+  store/qdrantStore.js  collection create/validate, payload indexes, per-paper delete + upsert
+  retrieval/            dense.js, bm25Memory.js (papers and bios), rrf.js
+  buildContext.js, citations.js, prompts/   numbered context, citation parsing, versioned prompts
+  pipeline.js           ask() and retrieve() (for the eval), resolveConfig(), configHash()
+  index.js, query.js    `npm run index` and `npm run ask`
   tokenizeText.js       tokenizer and small stemmer used by BM25
-  eval/bm25Eval.js      local BM25 eval
-src/docs/*.txt          4 Wikipedia bios: the temporary corpus, to be replaced by 20 RAG papers
+  eval/                 golden schema + validation, retrieval/generation metrics, judge/, bm25Eval.js
+  loadDocument.js, cleanText.js, chunkingDoc.js   the bio fixtures' chunking (chunkingDoc helpers are reused by chunkPaper)
+scripts/                download-papers.js, ingest-stats.js, spend.js
+data/                   papers.manifest.json (committed); pdfs/, text/ (gitignored); eval/golden.v1.json
+src/docs/*.txt          4 Wikipedia bios: offline fixture for eval:bm25 only
 src/qdrant_demo/*.ts    old, unrelated demo (PRD Q8: delete or move it)
 test/                   vitest unit tests (offline)
 docs/PRD.md             the plan: requirements, steps, acceptance checks
@@ -57,16 +65,17 @@ docs/STEP1_PLAN.md      Step 1 split into waves of parallel tasks, with the file
 
 ## How the pipeline works (rules to keep)
 
-This section describes **today's baseline** over the 4 bios. Until task C1 lands it is what `index`, `ask` and `eval:bm25` run; the target paper pipeline is in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md). The rules in the last four bullets carry over unchanged.
+The paper pipeline since C1 (full design in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md)):
 
-- **Indexing:** load → clean (strip Wikipedia clutter) → section-aware chunking (merge chunks under 150 chars, split chunks over 1500) → embed in batches of 100 → upsert to Qdrant.
-- **Querying:** dense Qdrant search (top 20, cosine ≥ 0.25) and in-memory BM25 (top 20, score ≥ 5.5) → RRF (k = 60) → top 5 → answer citing file path and paragraph, or exactly "I don't know".
-- **One `prepareChunks()` feeds both retrievers.** RRF matches results by `filePath#paragraphIndex`, so the dense and BM25 sides must produce the same chunk list. Never chunk differently for one side.
-- **Point ids are deterministic:** sha256 of `filePath` plus index, formatted as a UUID. Re-indexing overwrites points instead of duplicating them. If chunking changes and the chunk count shrinks, delete the collection before re-indexing.
-- **`searchText`** is `"Title — Section: text"`, used for embedding and for BM25. The payload is `{text, filePath, paragraphIndex, section, title}`. `filePath` is project-relative (`src/docs/x.txt`).
+- **Indexing** (`index.js`, manifest-driven): PDF → `cleanPdfText` → `chunkPaper` (`section_v1`) → embed through the cache and spend guard → `qdrantStore`: per paper, delete its points, then upsert in batches of ≤ 256. Collection `rag_papers__te3s_1536__section_v1__dense` (named `dense` vector, cosine; model, dim and chunker are checked on every reuse). 20 papers → 1,091 points.
+- **Querying** (`pipeline.ask`): Ollama `health()` first → retrieve per config (R0 dense only, R1m in-memory BM25 only, R2 hybrid, defined in `pipeline.js` `RETRIEVAL_CONFIGS`: dense top 20 with cosine ≥ 0.25 plus in-memory BM25 top 20 with score ≥ 5.5, RRF k = 60) → if nothing passes the thresholds, refuse **without** calling the LLM → `buildContext(top 5)` → `generate` (qwen, JSON) → `citations` → `{answer, citations, refused, ranked, trace}`. The refusal is exactly `REFUSAL_SENTENCE`.
+- **One chunk list feeds both retrievers.** Dense and BM25 both get their chunks from `loadPaperChunks()`, and RRF matches results by `chunkId`. Never chunk differently for one side.
+- **Point ids are content hashes:** `chunkId` = sha256(paperId | chunker | text) as a UUID. Same text, same id; the per-paper delete before upsert removes stale chunks, so no manual collection delete is needed when chunking changes.
+- **`searchText`** is `"Title — Section: text"` (title from the manifest), used for embedding and BM25. The payload (no searchText) holds `chunkId, paperId, arxivId, title, year, section, pageStart, pageEnd, charStart, charEnd, text, chunkerVersion`.
+- **The bios** in `src/docs/` are only an offline fixture for `eval:bm25` (`.txt` mode, `filePath#paragraphIndex` ids); its numbers must stay hit@1 7/12, hit@5 11/12.
 - **Paths come from `import.meta.url`, never `process.cwd()`.** Scripts work from any folder.
 - **Env and clients are lazy.** Importing modules must not need keys, so BM25 and the eval run without `.env`.
-- The BM25 index is built once and cached. `BM25_MIN_SCORE` and `DENSE_SCORE_THRESHOLD` are tuned values: see the comments in `config.js` and re-measure when the corpus changes.
+- The BM25 index is built once per process (about 1.7 s for the papers; counted in total time, not in the retrieve timing). `BM25_MIN_SCORE` and `DENSE_SCORE_THRESHOLD` still carry the bio-corpus values: Wave D re-tunes them on the dev split.
 
 ## Work done so far
 
@@ -78,10 +87,10 @@ This section describes **today's baseline** over the 4 bios. Until task C1 lands
 2. **PRD.md written** (2026-12-15), with research on the stack, the papers and the evaluation method, then reviewed and revised. CV bullet templates were removed at the owner's request.
 3. **Named PaperTrail.** GitHub repo `ahsanjaved850/Paper-Trail`. Local folder renamed to `~/Desktop/Paper-Trail`. Code folder, npm name and Qdrant collection all renamed to `papertrail`, and `.DS_Store` added to `.gitignore`.
 4. **Step 0 finished** (2026-12-15): Ollama 0.40.22 with the two models, speeds measured, Qdrant v1.20.3 noted, `.gitignore` entries. `PRD.md` moved to `docs/`. Added `docs/STATUS.md` (per-step log), `docs/SYSTEM_DESIGN.md` (target architecture) and `docs/STEP1_PLAN.md` (Step 1 as waves).
-5. **Step 1, Wave 0** (foundation: deps, config, env, `types.js`, normaliser) and **Wave A** (A1 dataset + 20 PDFs downloaded, A2 embeddings/cache/spend, A3 Ollama provider, A4 eval metrics) done and verified. **Wave B** (B1 PDF ingest + `section_v1` chunking: 1,091 chunks, embedding ≈ $0.006; B2 judge + generation checks, real gemma judge verified without swapping) done and verified. Details per task in [docs/STATUS.md](docs/STATUS.md).
-6. **Commits on `main`:** `a6472fb` initial · `7d15fa5` rename · `456b4f4` Step 0 (tag `step-0`) · `9f2b7c7` Wave 0 · `4cac2e6` Wave A. All pushed.
+5. **Step 1, Wave 0** (foundation: deps, config, env, `types.js`, normaliser) and **Wave A** (A1 dataset + 20 PDFs downloaded, A2 embeddings/cache/spend, A3 Ollama provider, A4 eval metrics) done and verified. **Wave B** (B1 PDF ingest + `section_v1` chunking: 1,091 chunks, embedding ≈ $0.006; B2 judge + generation checks, real gemma judge verified without swapping) done and verified. **Wave C** (C1 integration: manifest-driven index into Qdrant for $0.00606, `pipeline.ask()` with R0/R1m/R2, old OpenAI answer path deleted; C2: 40 golden questions, validator PASS, owner-approved) done. Details per task in [docs/STATUS.md](docs/STATUS.md).
+6. **Commits on `main`:** `a6472fb` initial · `7d15fa5` rename · `456b4f4` Step 0 (tag `step-0`) · `9f2b7c7` Wave 0 · `4cac2e6` Wave A · `f4129a7` Wave B. All pushed.
 
-**Never verified:** indexing, Qdrant writes, dense retrieval and the full `ask` pipeline have not run on papers yet (task C1, paid ~$0.01). Ollama generation is verified (A3's real-call tests). No paper collection exists in Qdrant yet.
+**Not measured yet:** retrieval and answer quality on the papers (Wave D; the golden set is ready and approved). The paper collection exists in Qdrant (indexed by C1 for $0.00606; a second run cost $0.00).
 
 ## Closing a wave (coordinator terminal)
 
@@ -116,7 +125,7 @@ When the parallel terminals of a wave report done, one terminal (the coordinator
 ## Next steps
 
 - **Step 0: done.** Committed as `456b4f4`, tagged `step-0` and pushed. Details in [docs/STATUS.md](docs/STATUS.md).
-- **Step 1:** Ollama answers, the PDF dataset, a golden test set, the full baseline eval (PRD §9, Step 1). Run it as the waves in [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md): 0 (foundation) → A (4 parallel tasks) → B (2) → C (2) → D (eval run), with a commit after each verified wave. **Waves 0, A and B are done** (PDFs in `data/pdfs/`, cleaned text in `data/text/`); Wave C (C1 integration, paid ~$0.01; C2 golden set, then ~60 min owner review) is next.
+- **Step 1:** Ollama answers, the PDF dataset, a golden test set, the full baseline eval (PRD §9, Step 1). Run it as the waves in [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md): 0 (foundation) → A (4 parallel tasks) → B (2) → C (2) → D (eval run), with a commit after each verified wave. **Waves 0, A, B and C are done** (papers indexed in Qdrant, `ask` works, 40 owner-approved golden questions in `data/eval/golden.v1.json`); Wave D (baseline eval run, one terminal) is next.
 - **Steps 2–4:** retrieval upgrades and ablation table → API and UI → presentation.
 
 Each step in PRD §9 has MUST/SHOULD/STRETCH items, acceptance checks you can run, and its own commit.

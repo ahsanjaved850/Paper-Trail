@@ -46,7 +46,7 @@ Run as waves of parallel tasks: [STEP1_PLAN.md](STEP1_PLAN.md).
 | 0 | 1.0 Foundation | ✅ 2026-12-15 |
 | A | A1 Dataset · A2 Embeddings + spend · A3 LLM + answer contract · A4 Eval metrics | ✅ 2026-12-15 |
 | B | B1 PDF ingest · B2 Judge + generation checks | ✅ 2026-12-16 |
-| C | C1 Integration · C2 Golden set | Not started |
+| C | C1 Integration · C2 Golden set | ✅ 2026-12-16 |
 | D | Baseline eval run | Not started |
 
 ### Wave 0 (1.0 Foundation): done
@@ -88,9 +88,34 @@ Coordinator fix: REALM's title was missing from its text, because REALM repeats 
 
 Whole wave: `npm run typecheck` exit 0; `npm test` 366 passed, 4 skipped (real-Ollama tests); `RUN_INTEGRATION=1` `ollama.test.js` 26/26; `npm run eval:bm25` unchanged (hit@1 7/12, hit@5 11/12; off-topic 0 / 0 / 1).
 
+### Wave C: done (2026-12-16)
+
+**C1 Integration: done** (2026-12-16). New `store/qdrantStore.js`, `retrieval/{dense,bm25Memory,rrf}.js`, `pipeline.js` (`ask()`, `retrieve()` for D, `resolveConfig()` with threshold overrides, `configHash()`); `index.js` and `query.js` rewritten; `generateResponse.js`, `createEmbeddings.js`, `storeEmbedding.js`, `retrieveChunks.js`, `retrieveBM25.js` and `rrf.js` deleted (the last two moved under `retrieval/`); 7 new test files plus `test/helpers/fakeQdrant.js`. C1 ran an adversarial review (8 confirmed issues, none that would have broken the paid run) and fixed the 6 in its own files.
+
+| Check | Result |
+|---|---|
+| A1.3 dry run | ✅ 1,091 chunks, 302,934 tokens ≈ $0.00606: identical to `ingest:stats` (0% off, limit ±5%); no API or Qdrant call; ledger unchanged |
+| A1.4 index twice | ✅ First run 20 paid calls (1,091 inputs, 302,934 tokens, $0.00606), second run 20 cache-only calls at $0.00. Qdrant: **1,091 points** = chunks, status green, collection config matches |
+| A1.5 no old answer path | ✅ no `responses.create` or `gpt-6-luna` left in `src/`, `scripts/`, `test/` |
+| A1.6 Ollama down | ✅ `OLLAMA_HOST=http://127.0.0.1:1 npm run ask` → exactly `Ollama not reachable at http://127.0.0.1:1`, before any retrieval or paid call (ledger unchanged) |
+| A1.7 Self-RAG answer | ✅ R2: cited answer ("predicting a Retrieve token, or a threshold on the probability of Retrieve=Yes") from Self-RAG §3.3, p. 6 and the RAG Survey §V.C, p. 12; 0 invalid citations. Trace: embed 63 ms, retrieve 965 ms, LLM prefill 8.2 s + generation 3.5 s, total 19.7 s; 1,634 prompt + 61 output tokens |
+| A1.8 refusal | ✅ "How do I bake sourdough bread at home?" → exactly the refusal sentence, 0 citations. The model was still called (5 chunks passed the bio-tuned thresholds); D's dev tuning should make such questions refuse before the LLM. **The PRD's France question is not a valid refusal test for this corpus:** GraphRAG's appendix F.2 evaluation prompt contains "What is the capital of France? … 'Paris'", so the pipeline correctly answered "Paris" citing it. PRD A1.8 and A3.6 now use the sourdough question |
+
+Coordinator follow-ups (files no Wave C task owns): `buildContext.js` lost its dead legacy `filePath` branch (and its test); stale comments in `prepareChunks.js` and on `DOCUMENTS` in `config.js` updated; README and CLAUDE.md describe the paper pipeline. Checks: typecheck clean; `npm test` 445 passed before the follow-ups; `eval:bm25` unchanged (7/12, 11/12). Spend so far: **$0.00606** in total.
+
+**C2 Golden set: done** (2026-12-16). `data/eval/golden.v1.json`: 40 questions written from `data/text/`, no LLM drafting (`source: human`). **Reviewed and approved by the owner** in C2's terminal (40/40 `reviewed: true`).
+
+| Check | Result |
+|---|---|
+| A1.9 `npm run eval:validate` (full) | ✅ PASS: 100 quotes (12–39 words) all resolve verbatim; 0 `absent_terms` hits; 40/40 reviewed (8 unanswerable); 20 papers searched |
+| Split | ✅ dev 8 + 2, test 24 + 6 (answerable + unanswerable) |
+| Type mix (PRD §8.1 scaled to 40) | ✅ factoid 8, definition 5, numeric 5, method 4, multi-hop 3, cross-paper 4, list 3, unanswerable 8 |
+| Unanswerable kinds | ✅ out of corpus 3, missing detail 3, false premise 1, off topic 1 (PRD 4 : 4 : 2 : 2 scaled) |
+| Coverage | ✅ evidence from all 20 papers; each cross-paper question uses 2 papers; difficulty easy 13 / med 16 / hard 11 |
+
 ## Not done
 
-- Step 1: waves C–D.
+- Step 1: Wave D (baseline eval run).
 
 ## Decisions taken during Wave B
 
@@ -98,6 +123,9 @@ Whole wave: `npm run typecheck` exit 0; `npm test` 366 passed, 4 skipped (real-O
 - **A4's extra golden schema rules kept** (owner, 2026-12-15): a cross-paper question needs evidence from ≥ 2 papers; an answerable question needs key facts and ≥ 1 required quote; unknown fields are rejected (so a typo such as `absent_term` fails instead of silently skipping the check).
 
 ## Known issues
+
+- **Score thresholds are still the bio-corpus values** (`DENSE_SCORE_THRESHOLD` 0.25, `BM25_MIN_SCORE` 5.5). On the papers they let off-topic questions reach the LLM (5 chunks passed for a sourdough question); the LLM then refuses correctly, at ~10 s instead of ~1 s. Wave D tunes both on the dev split.
+- **Two old Qdrant collections remain**: `items` and `testData`, from before this project (the code reads neither). The cluster holds 3 collections in total. Delete them when convenient (Step 2's `qdrant:cleanup` covers this); deleting is the owner's call.
 
 - Two author names keep a stray combining breve (`O ̆guz` in DPR, one in ColBERTv2): cosmetic.
 

@@ -43,29 +43,15 @@ export function passageLabel(payload) {
 }
 
 /**
- * LEGACY: the 4-bio .txt payload (filePath + paragraphIndex), still used by the old query.js until C1
- * replaces it with pipeline.js. C1 can delete this branch.
- * @param {import("./types.js").LegacyChunkPayload} payload
- * @returns {string}
- */
-function formatLegacy(payload) {
-    const {filePath, paragraphIndex, text, title, section} = payload;
-    const about = [title, section].filter(Boolean).join(" — ");
-    return `File: ${filePath} - Paragraph ${paragraphIndex + 1}${about ? ` (${about})` : ""}: ${text}`;
-}
-
-/**
  * Build the context string for the answer prompt.
  *
- * @param {Array<{ payload: import("./types.js").ChunkPayload | import("./types.js").LegacyChunkPayload | Record<string, any> }>} chunks
- *   The chunks to send (usually the top FINAL_TOP_K RankedResults), best first. Paper payloads
- *   (ChunkPayload) are numbered; legacy .txt payloads (with `filePath`) keep the old format.
+ * @param {Array<{ payload: import("./types.js").ChunkPayload | Record<string, any> }>} chunks
+ *   The chunks to send (usually the top FINAL_TOP_K RankedResults), best first.
  * @returns {string} One numbered passage per chunk, separated by blank lines.
  */
 export function buildContext(chunks) {
     return chunks.map((chunk, i) => {
         const payload = /** @type {any} */ (chunk.payload);
-        if (payload.filePath !== undefined && payload.paperId === undefined) return formatLegacy(payload);
         const label = passageLabel(payload);
         const text = neutralizeBracketNumbers(String(payload.text ?? "").trim());
         return `[${i + 1}]${label ? ` ${label}` : ""}\n${text}`;

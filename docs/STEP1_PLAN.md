@@ -154,13 +154,22 @@ Sets up everything the parallel tasks share, so they never edit the same file.
 
 ## Wave C (up to 2 terminals)
 
+**Status: done** (2026-12-16). C1: papers indexed ($0.00606), `ask` answers with citations. C2: 40 golden questions, validator PASS, all 40 approved by the owner. See [STATUS.md](STATUS.md).
+
+**Notes for D (from C1's report):**
+
+- Use `retrieve(question, config)` from `pipeline.js` for the retrieve phase: no health check, no LLM. `ranked` is `EVAL_TOP_K` (20) long.
+- `resolveConfig(id, overrides)` takes threshold overrides for the dev tuning; `configHash()` is 12 hex characters, for `summary.json`.
+- Configs (`RETRIEVAL_CONFIGS` in `pipeline.js`): R0 dense only, R1m in-memory BM25 only, R2 both fused by RRF. R1m makes no embedding call, so its `trace.models.embed` is `""`.
+- Each new process spends about 1.7 s building the paper BM25 index. It counts in total time but not in the `retrieve` timing, so a CLI refusal took 3.0 s overall. Run all questions in one process.
+
 ### C1 Integration: index, retrieval, ask (~75 min, paid: ~$0.01)
 
 **Owns:** `src/papertrail/index.js`, `src/papertrail/store/qdrantStore.js` (replaces `storeEmbedding.js`), `src/papertrail/retrieval/dense.js` (from `retrieveChunks.js`), `src/papertrail/retrieval/bm25Memory.js` (from `retrieveBM25.js`; `tokenizeText.js` may move with it), `src/papertrail/retrieval/rrf.js` (from `rrf.js`), `src/papertrail/pipeline.js`, `src/papertrail/query.js`, `src/papertrail/eval/bm25Eval.js` (import paths only), and deleting `generateResponse.js`, `createEmbeddings.js`, `storeEmbedding.js`, `retrieveChunks.js`, plus the old constants they used in `config.js` (`CHAT_MODEL = "gpt-6-luna"` and similar).
 
 **Do:** `qdrantStore`: collection `rag_papers__te3s_1536__section_v1__dense` with a named `dense` vector, config validated on reuse, payload index on `paperId`, delete-by-`paperId` then upsert in batches of ≤ 256. Manifest-driven `index.js` with `--dry-run` and `--yes` and the spend guard. Retrieval returns 20 ranked results per retriever; `rrf.js` is null-safe, matches on `chunkId`, takes `k` and `topN` from config. `pipeline.ask(question, config)`: health check first → retrieve → refuse without the LLM when nothing passes the thresholds → `buildContext` → `generate` → `citations` → `{answer, citations, refused, trace}`. `npm run ask -- "<q>" [--json]`. **Ask the owner before `npm run index -- --yes`.**
 
-**Check:** A1.3 (dry-run estimate within ±5% of `ingest:stats`, < $0.02, no API call); A1.4 (index twice: points = chunks, second run $0.00); A1.5 (no `responses.create` or `gpt-6-luna` left); A1.6 (Ollama stopped → exact error, no retrieval); A1.7 (Self-RAG question → cited answer with paper, section, page and a timing trace); A1.8 (capital of France → refusal).
+**Check:** A1.3 (dry-run estimate within ±5% of `ingest:stats`, < $0.02, no API call); A1.4 (index twice: points = chunks, second run $0.00); A1.5 (no `responses.create` or `gpt-6-luna` left); A1.6 (Ollama stopped → exact error, no retrieval); A1.7 (Self-RAG question → cited answer with paper, section, page and a timing trace); A1.8 (an off-topic question such as sourdough baking → refusal; not the France question, which GraphRAG's appendix answers).
 
 ### C2 Golden set (~60 min agent + ~60 min owner review, no network)
 

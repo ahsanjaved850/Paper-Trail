@@ -14,8 +14,8 @@ import {paperId as paperIdOf, pdfPathFor} from "./ingest/manifest.js";
 //   a content-hash chunkId, the PRD §5.2 payload and searchText = "<Title> — <Section>: <text>" (K4, K5).
 
 /**
- * LEGACY payload of the .txt mode (types.js LegacyChunkPayload). The names stay, because the legacy
- * index and BM25 code import them from here.
+ * LEGACY payload of the .txt mode (types.js LegacyChunkPayload), used only by the bio BM25 behind
+ * `npm run eval:bm25` (retrieval/bm25Memory.js).
  * @typedef {{ text: string, filePath: string, paragraphIndex: number, section: string | null, title: string }} ChunkPayload
  * @typedef {{ searchText: string, payload: ChunkPayload }} PreparedChunk
  */
@@ -41,9 +41,9 @@ function subjectNames(title) {
 }
 
 /**
- * .txt mode. Both the legacy indexing (index.js -> Qdrant) and BM25 (retrieveBM25.js) call this, so the
- * two retrievers see exactly the same chunks with the same `paragraphIndex`, which RRF needs to match
- * them up. Pure function.
+ * .txt mode, over the 4 sample bios in config.js DOCUMENTS. Only the in-memory BM25 used by
+ * `npm run eval:bm25` (retrieval/bm25Memory.js) calls it now; the paper pipeline uses paper mode
+ * (loadPaperChunks / preparePaperChunks) for both retrievers. Pure function.
  *
  * Steps: cleanText -> chunkingDoc -> add a context prefix.
  *

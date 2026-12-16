@@ -1,0 +1,1452 @@
+[
+  {
+    "id": "q001",
+    "split": "test",
+    "type": "definition",
+    "difficulty": "easy",
+    "question": "In the original RAG paper (Lewis et al.), what are the two components of a RAG model, and what role does each one play?",
+    "answerable": true,
+    "reference_answer": "RAG combines a parametric memory, which is a pre-trained seq2seq generator (BART), with a non-parametric memory, which is a dense vector index of Wikipedia accessed by a pre-trained neural retriever (DPR). The retriever supplies latent documents conditioned on the input, and the generator conditions on those documents together with the input to produce the output.",
+    "key_facts": [
+      "RAG's parametric memory is a pre-trained seq2seq transformer (BART) used as the generator",
+      "RAG's non-parametric memory is a dense vector index of Wikipedia accessed with a pre-trained neural retriever (DPR)",
+      "The retriever provides latent documents conditioned on the input",
+      "The generator conditions on the retrieved documents together with the input to generate the output"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2005.11401v4",
+        "quote": "We build RAG models where the parametric memory is a pre-trained seq2seq transformer, and the non-parametric memory is a dense vector index of Wikipedia, accessed with a pre-trained neural retriever.",
+        "required": true
+      },
+      {
+        "paper_id": "2005.11401v4",
+        "quote": "The retriever (Dense Passage Retriever [26], henceforth DPR) provides latent documents conditioned on the input, and the seq2seq model (BART [32]) then conditions on these latent documents together with the input to generate the output.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:RAG",
+      "seed",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q002",
+    "split": "test",
+    "type": "numeric",
+    "difficulty": "easy",
+    "question": "In the DPR paper, how does DPR's top-20 passage retrieval accuracy on Natural Questions compare with BM25's?",
+    "answerable": true,
+    "reference_answer": "On Natural Questions, DPR reaches 78.4% top-20 retrieval accuracy versus 59.1% for BM25. DPR beats BM25 on every dataset in the paper except SQuAD, and the gap is especially large when k is small.",
+    "key_facts": [
+      "DPR's top-20 retrieval accuracy on Natural Questions is 78.4%",
+      "BM25's top-20 retrieval accuracy on Natural Questions is 59.1%",
+      "DPR outperforms BM25 on all datasets except SQuAD"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2004.04906v3",
+        "quote": "With the exception of SQuAD, DPR performs consistently better than BM25 on all datasets. The gap is especially large when k is small (e.g., 78.4% vs. 59.1% for top-20 accuracy on Natural Questions).",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:DPR",
+      "seed",
+      "lexical_overlap:high"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q003",
+    "split": "dev",
+    "type": "factoid",
+    "difficulty": "med",
+    "question": "Which tokens does REALM choose to mask during pre-training, and how does it find them?",
+    "answerable": true,
+    "reference_answer": "REALM uses salient span masking: it masks one salient span within a sentence, such as a named entity or a date. Named entities are found with a BERT-based tagger trained on CoNLL-2003, and dates with a regular expression.",
+    "key_facts": [
+      "REALM masks salient spans such as named entities and dates (e.g. \"United Kingdom\" or \"July 1969\")",
+      "Named entities are identified with a BERT-based tagger trained on CoNLL-2003 data",
+      "Dates are identified with a regular expression",
+      "One salient span within a sentence is selected and masked for the masked language modeling task"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2002.08909v1",
+        "quote": "To focus on problems that require world knowledge, we mask salient spans such as \"United Kingdom\" or \"July 1969\".",
+        "required": true
+      },
+      {
+        "paper_id": "2002.08909v1",
+        "quote": "We use a BERT-based tagger trained on CoNLL-2003 data (Sang & De Meulder, 2003) to identify named entities, and a regular expression to identify dates.",
+        "required": true
+      },
+      {
+        "paper_id": "2002.08909v1",
+        "quote": "We select and mask one of these salient spans within a sentence for the masked language modeling task.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:REALM",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q004",
+    "split": "test",
+    "type": "method",
+    "difficulty": "med",
+    "question": "How does Fusion-in-Decoder handle the many retrieved passages: what do its encoder and decoder each do?",
+    "answerable": true,
+    "reference_answer": "Fusion-in-Decoder concatenates each retrieved passage and its title with the question and encodes each one independently of the other passages. The decoder then processes all passages jointly, which lets it better aggregate evidence across them. Because the encoder only performs self-attention over one passage at a time, computation time grows linearly with the number of passages instead of quadratically.",
+    "key_facts": [
+      "Each retrieved passage and its title are concatenated with the question and encoded independently of the other passages",
+      "The decoder processes the passages jointly, which lets it aggregate evidence from multiple passages",
+      "Because the encoder performs self-attention over one passage at a time, computation time grows linearly, not quadratically, with the number of passages"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2007.01282v2",
+        "quote": "More precisely, each retrieved passage and its title are concatenated with the question, and processed independently from other passages by the encoder.",
+        "required": true
+      },
+      {
+        "paper_id": "2007.01282v2",
+        "quote": "On the other hand, processing passages jointly in the decoder allows to better aggregate evidence from multiple passages.",
+        "required": true
+      },
+      {
+        "paper_id": "2007.01282v2",
+        "quote": "Processing passages independently in the encoder allows to scale to large number of contexts, as it only performs self attention over one context at a time.",
+        "required": true
+      },
+      {
+        "paper_id": "2007.01282v2",
+        "quote": "This means that the computation time of the model grows linearly with the number of passages, instead of quadratically.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:FiD",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q005",
+    "split": "test",
+    "type": "factoid",
+    "difficulty": "easy",
+    "question": "In the original RAG paper, what document collection does the model retrieve from, and how is it split into documents?",
+    "answerable": true,
+    "reference_answer": "RAG retrieves from a single Wikipedia dump, the December 2018 one. Each article is split into disjoint 100-word chunks, giving 21M documents in total.",
+    "key_facts": [
+      "RAG uses the December 2018 Wikipedia dump as its non-parametric knowledge source",
+      "Each Wikipedia article is split into disjoint 100-word chunks",
+      "The index contains 21M documents in total"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2005.11401v4",
+        "quote": "For all experiments, we use a single Wikipedia dump for our non-parametric knowledge source.",
+        "required": true
+      },
+      {
+        "paper_id": "2005.11401v4",
+        "quote": "Following Lee et al. [31] and Karpukhin et al. [26], we use the December 2018 dump. Each Wikipedia article is split into disjoint 100-word chunks, to make a total of 21M documents.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:RAG",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q006",
+    "split": "dev",
+    "type": "multihop",
+    "difficulty": "hard",
+    "question": "In the DPR paper, what batch size and negatives is the main retriever trained with, and what did the training ablation find about adding a second BM25 negative passage?",
+    "answerable": true,
+    "reference_answer": "The main DPR model is trained with in-batch negatives, a batch size of 128, and one additional BM25 negative passage per question. The ablation found that adding a single BM25 negative improves results substantially, while adding a second one does not help further.",
+    "key_facts": [
+      "The main DPR model is trained with in-batch negatives and a batch size of 128",
+      "The main DPR model uses one additional BM25 negative passage per question",
+      "In the ablation, adding a single BM25 negative improves results substantially",
+      "Adding two BM25 negatives does not help further"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2004.04906v3",
+        "quote": "The DPR model used in our main experiments is trained using the in-batch negative setting (Section 3.2) with a batch size of 128 and one additional BM25 negative passage per question.",
+        "required": true
+      },
+      {
+        "paper_id": "2004.04906v3",
+        "quote": "We find that adding a single BM25 negative passage improves the result substantially while adding two does not help further.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:DPR",
+      "lexical_overlap:high"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q007",
+    "split": "test",
+    "type": "cross_paper",
+    "difficulty": "hard",
+    "question": "How do the original RAG paper and Fusion-in-Decoder differ in the way their generators combine evidence from several retrieved passages?",
+    "answerable": true,
+    "reference_answer": "RAG treats the retrieved document as a latent variable and marginalizes over the top-K documents, either per output sequence (one document responsible for all tokens) or per token (different documents for different tokens); in the sequence variant the generator scores the output for each document separately before marginalizing. Fusion-in-Decoder instead encodes each passage, concatenated with its title and the question, independently and fuses the evidence from all passages jointly in the decoder.",
+    "key_facts": [
+      "RAG treats the retrieved document as a latent variable",
+      "RAG marginalizes over the top-K retrieved documents, either per output sequence (same document for all tokens) or per token (different documents for different tokens)",
+      "Fusion-in-Decoder encodes each retrieved passage, with its title and the question, independently in the encoder",
+      "Fusion-in-Decoder performs evidence fusion in the decoder only"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2005.11401v4",
+        "quote": "To train the retriever and generator end-to-end, we treat the retrieved document as a latent variable.",
+        "required": true
+      },
+      {
+        "paper_id": "2005.11401v4",
+        "quote": "We marginalize the latent documents with a top-K approximation, either on a per-output basis (assuming the same document is responsible for all tokens) or a per-token basis (where different documents are responsible for different tokens).",
+        "required": true
+      },
+      {
+        "paper_id": "2005.11401v4",
+        "quote": "Concretely, the top K documents are retrieved using the retriever, and the generator produces the output sequence probability for each document, which are then marginalized,",
+        "required": false
+      },
+      {
+        "paper_id": "2007.01282v2",
+        "quote": "More precisely, each retrieved passage and its title are concatenated with the question, and processed independently from other passages by the encoder.",
+        "required": true
+      },
+      {
+        "paper_id": "2007.01282v2",
+        "quote": "The model thus performs evidence fusion in the decoder only, and we refer to it as Fusion-in-Decoder.",
+        "required": true
+      },
+      {
+        "paper_id": "2007.01282v2",
+        "quote": "By processing passages independently in the encoder, but jointly in the decoder, this method differs from Min et al. (2020) and Lewis et al. (2020).",
+        "required": false
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:RAG",
+      "paper:FiD",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q008",
+    "split": "test",
+    "type": "numeric",
+    "difficulty": "med",
+    "question": "In the ColBERTv2 paper, how much smaller is the MS MARCO index compared with vanilla ColBERT, and what technique makes it smaller?",
+    "answerable": true,
+    "reference_answer": "ColBERTv2 uses residual compression. Vanilla ColBERT needs 154 GiB for the MS MARCO index, while ColBERTv2 needs only 16 GiB or 25 GiB when embeddings are compressed to 1 or 2 bits per dimension, a 6-10x reduction.",
+    "key_facts": [
+      "ColBERTv2 shrinks the index with a residual compression approach",
+      "Vanilla ColBERT requires 154 GiB to store the MS MARCO index",
+      "ColBERTv2 requires 16 GiB or 25 GiB with 1-bit or 2-bit compression per dimension",
+      "The compression ratio is 6-10x"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2112.01488v3",
+        "quote": "Whereas ColBERT requires 154 GiB to store the index for MS MARCO, ColBERTv2 only requires 16 GiB or 25 GiB when compressing embeddings to 1 or 2 bit(s) per dimension, respectively, resulting in compression ratios of 6-10×.",
+        "required": true
+      },
+      {
+        "paper_id": "2112.01488v3",
+        "quote": "ColBERTv2's residual compression approach significantly reduces index sizes compared to vanilla ColBERT.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:ColBERTv2",
+      "seed",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q009",
+    "split": "test",
+    "type": "definition",
+    "difficulty": "easy",
+    "question": "What is SPLADE, and what kind of representations does it learn for queries and documents?",
+    "answerable": true,
+    "reference_answer": "SPLADE (Sparse Lexical and Expansion model) is a first-stage retrieval model that learns sparse representations of queries and documents while performing query/document expansion. It is trained with in-batch negatives, a logarithmic activation and FLOPS regularization, and because its representations are sparse it can run on inverted indexes.",
+    "key_facts": [
+      "SPLADE is a sparse retrieval model that performs query/document expansion",
+      "It learns sparse representations using in-batch negatives, a logarithmic activation and FLOPS regularization",
+      "Its sparse representations can operate on inverted indexes",
+      "It is intended for first-stage (initial) retrieval"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2107.05720v1",
+        "quote": "In this work, we have proposed SPLADE, a sparse model revisiting query/document expansion. Our approach relies on in-batch negatives, logarithmic activation and FLOPS regularization to learn effective and efficient sparse representations.",
+        "required": true
+      },
+      {
+        "paper_id": "2107.05720v1",
+        "quote": "SPLADE is an appealing candidate for initial retrieval: it rivals the latest state-of-the-art dense retrieval models, its training procedure is straightforward, its sparsity/FLOPS can be controlled explicitly through the regularization, and it can operate on inverted indexes.",
+        "required": true
+      },
+      {
+        "paper_id": "2107.05720v1",
+        "quote": "(2) we propose the SParse Lexical AnD Expansion (SPLADE) model, based on a logarithmic activation and sparse regularization.",
+        "required": false
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:SPLADE",
+      "lexical_overlap:high"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q010",
+    "split": "test",
+    "type": "list",
+    "difficulty": "easy",
+    "question": "Which retrieval methods can a single M3-Embedding model perform?",
+    "answerable": true,
+    "reference_answer": "M3-Embedding unifies three retrieval functionalities in one model: dense retrieval, lexical (sparse) retrieval and multi-vector retrieval.",
+    "key_facts": [
+      "M3-Embedding supports dense retrieval",
+      "M3-Embedding supports lexical (sparse) retrieval",
+      "M3-Embedding supports multi-vector retrieval"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2402.03216v5",
+        "quote": "M3-Embedding unifies the common retrieval functionalities of the embedding model, i.e. dense retrieval, lexical (sparse) retrieval, and multi-vector retrieval.",
+        "required": true
+      },
+      {
+        "paper_id": "2402.03216v5",
+        "quote": "In M3-Embedding, the [CLS] embedding is used for dense retrieval, while embeddings from other tokens are used for sparse retrieval and multi-vector retrieval.",
+        "required": false
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:M3-Embedding",
+      "reserve",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q011",
+    "split": "dev",
+    "type": "factoid",
+    "difficulty": "med",
+    "question": "How does Contriever create positive training pairs from unlabelled text?",
+    "answerable": true,
+    "reference_answer": "Contriever uses random cropping: it independently samples two spans of tokens from the same document, and the two spans form a positive pair. Tokens in each element of the pair are also deleted with a probability of 10%.",
+    "key_facts": [
+      "Positive pairs are built by random cropping",
+      "Two spans of tokens are sampled independently from the same document to form a positive pair",
+      "Tokens in each element of the pair are deleted with a probability of 10%"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2112.09118v4",
+        "quote": "First, positive pairs are sampled using random cropping and tokens from each element of the pair are deleted with a probability of 10%.",
+        "required": true
+      },
+      {
+        "paper_id": "2112.09118v4",
+        "quote": "In the context of text, cropping is equivalent to sampling a span of tokens. This strategy thus samples independently two spans from a document to form a positive pair.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:Contriever",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q012",
+    "split": "test",
+    "type": "factoid",
+    "difficulty": "easy",
+    "question": "What is the longest input that M3-Embedding can handle, in tokens?",
+    "answerable": true,
+    "reference_answer": "M3-Embedding can process inputs ranging from short sentences and passages up to long documents of 8,192 tokens.",
+    "key_facts": [
+      "M3-Embedding processes long documents of up to 8,192 input tokens"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2402.03216v5",
+        "quote": "Finally, M3-Embedding is learned to process different input granularities, spanning from short inputs like sentences and passages, to long documents of up to 8,192 input tokens.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:M3-Embedding",
+      "reserve",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q013",
+    "split": "test",
+    "type": "method",
+    "difficulty": "med",
+    "question": "How does HyDE perform zero-shot dense retrieval without any relevance labels?",
+    "answerable": true,
+    "reference_answer": "HyDE first instructs an instruction-following language model (InstructGPT in the paper) to write a hypothetical document that answers the query. An unsupervised contrastive encoder (Contriever) then encodes that document into an embedding vector, and this vector is searched against the corpus embeddings so that the most similar real documents are retrieved. The encoder's dense bottleneck is expected to filter out the hallucinated details, and no model is trained in HyDE.",
+    "key_facts": [
+      "An instruction-following language model is instructed to write a hypothetical document that answers the query",
+      "An unsupervised contrastive encoder encodes the hypothetical document into an embedding vector",
+      "The vector is searched against the corpus embeddings and the most similar real documents are returned",
+      "HyDE is implemented with InstructGPT and Contriever as backbone models"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2212.10496v1",
+        "quote": "First, we feed the query to the generative model and instruct it to \"write a document that answers the question\", i.e. a hypothetical document.",
+        "required": true
+      },
+      {
+        "paper_id": "2212.10496v1",
+        "quote": "In the second step, we use an unsupervised contrastive encoder to encode this document into an embedding vector.",
+        "required": true
+      },
+      {
+        "paper_id": "2212.10496v1",
+        "quote": "We use this vector to search against the corpus embeddings. The most similar real documents are retrieved and returned.",
+        "required": true
+      },
+      {
+        "paper_id": "2212.10496v1",
+        "quote": "We implement HyDE using InstructGPT, a GPT-3 model from the instruct series (text-davinci-003; Ouyang et al. (2022)) and Contriever models (Izacard et al., 2021).",
+        "required": true
+      },
+      {
+        "paper_id": "2212.10496v1",
+        "quote": "Here, we expect the encoder's dense bottleneck to serve a lossy compressor, where the extra (hallucinated) details are filtered out from the embedding.",
+        "required": false
+      },
+      {
+        "paper_id": "2212.10496v1",
+        "quote": "No model is trained in HyDE: both the generative model and the contrastive encoder remain intact.",
+        "required": false
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:HyDE",
+      "seed",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q014",
+    "split": "test",
+    "type": "factoid",
+    "difficulty": "easy",
+    "question": "What mechanism does RETRO use to bring the retrieved text into the language model?",
+    "answerable": true,
+    "reference_answer": "RETRO incorporates the retrieved text with a chunked cross-attention module, whose time complexity is linear in the amount of retrieved data.",
+    "key_facts": [
+      "RETRO uses a chunked cross-attention module to incorporate the retrieved text",
+      "Its time complexity is linear in the amount of retrieved data"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2112.04426v3",
+        "quote": "We use a chunked cross-attention module to incorporate the retrieved text (§2.4), with time complexity linear in the amount of retrieved data.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:RETRO",
+      "reserve",
+      "lexical_overlap:high"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q015",
+    "split": "test",
+    "type": "factoid",
+    "difficulty": "easy",
+    "question": "According to Lost in the Middle, where in the input context should the relevant information be placed for the best performance, and where does performance tend to be worst?",
+    "answerable": true,
+    "reference_answer": "Performance is highest when the relevant information is at the beginning or the end of the input context. It is often lowest when the model has to use information in the middle of a long input context.",
+    "key_facts": [
+      "Performance is highest when relevant information is at the beginning or end of the input context",
+      "Performance is often lowest when the relevant information is in the middle of long input contexts"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2307.03172v3",
+        "quote": "Model performance is highest when relevant information occurs at the beginning or end of its input context.",
+        "required": true
+      },
+      {
+        "paper_id": "2307.03172v3",
+        "quote": "In particular, performance is often lowest when models must use information in the middle of long input contexts.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:Lost in the Middle",
+      "seed",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q016",
+    "split": "dev",
+    "type": "numeric",
+    "difficulty": "med",
+    "question": "What accuracy does the 11B-parameter Atlas reach on NaturalQuestions with only 64 training examples, and how does that compare with PaLM?",
+    "answerable": true,
+    "reference_answer": "With 64 training examples, Atlas (11B parameters) reaches 42.4% accuracy on NaturalQuestions, or 45.1% with a Wikipedia-only index. That beats PaLM, a 540B-parameter model, by almost 3 points.",
+    "key_facts": [
+      "Atlas reaches 42.4% accuracy on NaturalQuestions with 64 training examples",
+      "Atlas reaches 45.1% with a Wikipedia-only index",
+      "Atlas outperforms the 540B-parameter PaLM by almost 3 points despite having 11B parameters"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2208.03299v3",
+        "quote": "with only 11B parameters, Atlas achieves an accuracy of 42.4% on NaturalQuestions using 64 training examples (45.1% with a Wikipedia-only index), outperforming PaLM (Chowdhery et al., 2022), a 540B parameter model by almost 3 points",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:Atlas",
+      "lexical_overlap:high"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q017",
+    "split": "test",
+    "type": "multihop",
+    "difficulty": "hard",
+    "question": "In RETRO, what model produces the keys of the retrieval database, and how does RETRO take advantage of that model being frozen during training?",
+    "answerable": true,
+    "reference_answer": "The keys of RETRO's key-value database are frozen BERT embeddings, while the values are raw chunks of text tokens. Because BERT is frozen, RETRO never has to re-compute embeddings over the whole database during training, and it precomputes all approximate nearest neighbours ahead of time and saves them as part of the training data, since retrieving on the fly would be too slow to keep up with training.",
+    "key_facts": [
+      "The retrieval database keys are frozen BERT embeddings and the values are raw chunks of text tokens",
+      "A frozen model avoids periodically re-computing embeddings over the entire database during training",
+      "Retrieval on the fly is too slow to keep up with training, so all approximate nearest neighbours are precomputed and saved as part of the data"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2112.04426v3",
+        "quote": "Our method first constructs a key-value database, where values store raw chunks of text tokens and keys are frozen Bert embedddings (Devlin et al., 2019).",
+        "required": true
+      },
+      {
+        "paper_id": "2112.04426v3",
+        "quote": "We use a frozen model to avoid having to periodically re-compute embeddings over the entire database during training.",
+        "required": true
+      },
+      {
+        "paper_id": "2112.04426v3",
+        "quote": "Performing retrieval on-the-fly is too slow to keep up with the training calculations-we leverage the frozen aspect of the embedding operator Bert to precompute all approximate nearest neighbours and save the results as part of the data.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:RETRO",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q018",
+    "split": "test",
+    "type": "cross_paper",
+    "difficulty": "hard",
+    "question": "Which retriever is Atlas's retriever module based on, and how was that retriever trained without labelled data according to its own paper?",
+    "answerable": true,
+    "reference_answer": "Atlas's retriever is based on Contriever. The Contriever paper trains it with contrastive learning, using MoCo with random cropping: two spans are sampled independently from the same document to form a positive pair.",
+    "key_facts": [
+      "Atlas's retriever module is based on Contriever",
+      "Contriever is trained with contrastive learning using MoCo with random cropping",
+      "Positive pairs are formed by independently sampling two spans from the same document"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2208.03299v3",
+        "quote": "Our retriever module is based on the Contriever (Izacard et al., 2022), an information retrieval technique based on continuous dense embeddings.",
+        "required": true
+      },
+      {
+        "paper_id": "2208.03299v3",
+        "quote": "The Contriever model is pre-trained using the MoCo contrastive loss (He et al., 2020), and uses unsupervised data only.",
+        "required": false
+      },
+      {
+        "paper_id": "2112.09118v4",
+        "quote": "In this section, we empirically evaluate our best retriever trained with contrastive learning, called Contriever (contrastive retriever), which uses MoCo with random cropping.",
+        "required": true
+      },
+      {
+        "paper_id": "2112.09118v4",
+        "quote": "In the context of text, cropping is equivalent to sampling a span of tokens. This strategy thus samples independently two spans from a document to form a positive pair.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:Atlas",
+      "paper:Contriever",
+      "seed",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q019",
+    "split": "test",
+    "type": "list",
+    "difficulty": "med",
+    "question": "What kinds of reflection tokens does Self-RAG generate, and what does each kind indicate?",
+    "answerable": true,
+    "reference_answer": "Self-RAG uses four types of reflection tokens. Retrieve indicates whether the continuation needs factual grounding, i.e. whether to retrieve; ISREL indicates whether a retrieved passage provides useful information (relevant or irrelevant); ISSUP indicates how much of the output is supported by the evidence; and ISUSE indicates whether the response is a helpful and informative answer to the query.",
+    "key_facts": [
+      "Self-RAG uses four types of reflection tokens",
+      "The Retrieve token indicates whether the continuation requires factual grounding, i.e. whether retrieval is needed",
+      "ISREL indicates whether the retrieved evidence is relevant, and ISSUP judges how much of the output is supported by the evidence",
+      "ISUSE indicates whether the response is a helpful and informative answer to the query"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2310.11511v1",
+        "quote": "Table 1: Four types of reflection tokens used in SELF-RAG. Each type uses several tokens to represent its output values.",
+        "required": true
+      },
+      {
+        "paper_id": "2310.11511v1",
+        "quote": "Retrieval-on-demand ( Retrieve ): Given an input and previous-step generation (if applicable), an LM determines whether the continuation requires factual grounding.",
+        "required": true
+      },
+      {
+        "paper_id": "2310.11511v1",
+        "quote": "Relevant ( ISREL ): Retrieved knowledge may not be always relevant to the input. This aspect indicates whether the evidence provides useful information (Relevant) or not (Irrelevant).",
+        "required": true
+      },
+      {
+        "paper_id": "2310.11511v1",
+        "quote": "Attribution is the concept of whether the output is fully supported by certain evidence (Menick et al., 2022; Bohnet et al., 2022). This aspect judges how much information in the output is entailed by the evidence.",
+        "required": true
+      },
+      {
+        "paper_id": "2310.11511v1",
+        "quote": "we define the perceived utility as whether the response is a helpful and informative answer to the query, independently from whether it is in fact factual or not.",
+        "required": true
+      },
+      {
+        "paper_id": "2310.11511v1",
+        "quote": "These reflection tokens (Table 1) signal the need for retrieval or confirm the output's relevance, support, or completeness.",
+        "required": false
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:Self-RAG",
+      "seed",
+      "lexical_overlap:high"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q020",
+    "split": "test",
+    "type": "numeric",
+    "difficulty": "easy",
+    "question": "How much does pairing RAPTOR with GPT-4 improve on the previous best result on the QuALITY benchmark?",
+    "answerable": true,
+    "reference_answer": "Coupling RAPTOR retrieval with GPT-4 improves the best QuALITY performance by 20% in absolute accuracy. RAPTOR with GPT-4 reaches 82.6% accuracy, a new state of the art, compared with the previous best of 62.3%.",
+    "key_facts": [
+      "RAPTOR with GPT-4 improves the best QuALITY performance by 20% absolute accuracy",
+      "RAPTOR with GPT-4 reaches 82.6% accuracy on QuALITY",
+      "The previous best QuALITY result was 62.3%"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2401.18059v1",
+        "quote": "for example, by coupling RAPTOR retrieval with the use of GPT-4, we can improve the best performance on the QuALITY benchmark by 20% in absolute accuracy.",
+        "required": true
+      },
+      {
+        "paper_id": "2401.18059v1",
+        "quote": "In the QuALITY dataset, as shown in Table 7, RAPTOR paired with GPT-4 sets a new state-of-the-art with an accuracy of 82.6%, surpassing the previous best result of 62.3%.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:RAPTOR",
+      "seed",
+      "lexical_overlap:high"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q021",
+    "split": "dev",
+    "type": "method",
+    "difficulty": "med",
+    "question": "In FLARE's direct variant, how does the model decide when to retrieve during generation, and what does it use as the search query?",
+    "answerable": true,
+    "reference_answer": "Direct FLARE first generates a temporary next sentence without conditioning on retrieved documents. If any token in that sentence has a probability below a threshold θ, it triggers retrieval; otherwise it accepts the sentence as is. When retrieval is triggered, the temporary sentence is used to formulate the search query (directly, with low-confidence tokens masked out, or as generated questions about the low-confidence spans), and the next sentence is regenerated.",
+    "key_facts": [
+      "FLARE first generates a temporary next sentence without conditioning on retrieved documents",
+      "Retrieval is triggered if any token of the temporary sentence has a probability below a threshold θ; otherwise the sentence is accepted without retrieval",
+      "The temporary sentence is used to formulate the search query, and the next sentence is then regenerated"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2305.06983v2",
+        "quote": "we first generate a temporary next sentence ˆst = LM([x, y<t]) without conditioning on retrieved documents.",
+        "required": true
+      },
+      {
+        "paper_id": "2305.06983v2",
+        "quote": "If the LM is confident about ˆst, we accept it without retrieving additional information; if not, we use ˆst to formulate search queries qt to retrieve relevant documents, and then regenerate the next sentence st.",
+        "required": true
+      },
+      {
+        "paper_id": "2305.06983v2",
+        "quote": "we actively trigger retrieval if any token of ˆst has a probability lower than a threshold θ ∈ [0, 1]. θ = 0 means retrieval is never triggered, while θ = 1 triggers retrieval every sentence.",
+        "required": true
+      },
+      {
+        "paper_id": "2305.06983v2",
+        "quote": "One way to perform retrieval is to directly use the next sentence ˆst as the query qt.",
+        "required": false
+      },
+      {
+        "paper_id": "2305.06983v2",
+        "quote": "The first method masks out low-confidence tokens in ˆst with probabilities below a threshold β ∈ [0, 1], where a higher β results in more aggressive masking.",
+        "required": false
+      },
+      {
+        "paper_id": "2305.06983v2",
+        "quote": "Another method is to generate explicit questions that target the low-confident span in ˆst.",
+        "required": false
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:FLARE",
+      "reserve",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q022",
+    "split": "test",
+    "type": "definition",
+    "difficulty": "med",
+    "question": "What is the retrieval evaluator in CRAG, and what does it produce?",
+    "answerable": true,
+    "reference_answer": "CRAG's retrieval evaluator is a lightweight model, initialised from T5-large and fine-tuned, that estimates a relevance score for each retrieved document with respect to the input query. These scores are quantified into three confidence degrees that trigger one of the actions Correct, Incorrect or Ambiguous.",
+    "key_facts": [
+      "The retrieval evaluator is a lightweight model that estimates the relevance score of retrieved documents to the input query",
+      "The relevance score is quantified into three confidence degrees that trigger Correct, Incorrect or Ambiguous actions",
+      "The evaluator is initialised from T5-large and fine-tuned"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2401.15884v3",
+        "quote": "Given an input query and the retrieved documents from any retriever, a lightweight retrieval evaluator is constructed to estimate the relevance score of retrieved documents to the input query (Section 4.2).",
+        "required": true
+      },
+      {
+        "paper_id": "2401.15884v3",
+        "quote": "The relevance score is quantified into a total of three confidence degrees and then triggered the corresponding actions: {Correct, Incorrect, Ambiguous} (Section 4.3).",
+        "required": true
+      },
+      {
+        "paper_id": "2401.15884v3",
+        "quote": "Specifically, T5-large (Raffel et al., 2020) is adopted for initializing the retrieval evaluator and fine-tuned.",
+        "required": true
+      },
+      {
+        "paper_id": "2401.15884v3",
+        "quote": "The question is concatenated with each single document as the input, and the evaluator predicts the relevance score for each question-document pair individually.",
+        "required": false
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:CRAG",
+      "lexical_overlap:high"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q023",
+    "split": "test",
+    "type": "factoid",
+    "difficulty": "easy",
+    "question": "Which clustering method does RAPTOR use to group text chunks when building its tree?",
+    "answerable": true,
+    "reference_answer": "RAPTOR clusters chunks with Gaussian Mixture Models (GMMs). It uses soft clustering, so a node can belong to more than one cluster, and it applies UMAP to reduce the dimensionality of the embeddings.",
+    "key_facts": [
+      "RAPTOR's clustering is based on Gaussian Mixture Models (GMMs)",
+      "It uses soft clustering, so nodes can belong to multiple clusters",
+      "UMAP is used to reduce the dimensionality of the embeddings for clustering"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2401.18059v1",
+        "quote": "Our clustering algorithm is based on Gaussian Mixture Models (GMMs), an approach that offers both flexibility and a probabilistic framework.",
+        "required": true
+      },
+      {
+        "paper_id": "2401.18059v1",
+        "quote": "One of the unique aspects of our clustering approach is the use of soft clustering, where nodes can belong to multiple clusters without requiring a fixed number of clusters.",
+        "required": true
+      },
+      {
+        "paper_id": "2401.18059v1",
+        "quote": "To mitigate this, we employ Uniform Manifold Approximation and Projection (UMAP), a manifold learning technique for dimensionality reduction (McInnes et al., 2018).",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:RAPTOR",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q024",
+    "split": "test",
+    "type": "multihop",
+    "difficulty": "hard",
+    "question": "In CRAG, when is a retrieval judged Incorrect, and where does the system get replacement knowledge in that case?",
+    "answerable": true,
+    "reference_answer": "A retrieval is judged Incorrect when the confidence scores of all retrieved documents fall below the lower threshold. The retrieved documents are then discarded and CRAG turns to web search: ChatGPT rewrites the input into keyword queries, and a commercial web search API returns URL links for each query.",
+    "key_facts": [
+      "A retrieval is Incorrect when the confidence scores of all retrieved documents are below the lower threshold",
+      "On an Incorrect judgement the retrieved documents are discarded and web search is used as the knowledge source",
+      "ChatGPT rewrites the input into keyword queries and a commercial web search API returns URL links for each query"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2401.15884v3",
+        "quote": "Besides, a retrieval is assumed Incorrect when the confidence scores of all retrieved documents are below the lower threshold.",
+        "required": true
+      },
+      {
+        "paper_id": "2401.15884v3",
+        "quote": "If the action Incorrect is triggered, the retrieved documents will be discarded. Instead, web searches are resorted to and regarded as complementary knowledge sources for corrections (Section 4.5).",
+        "required": true
+      },
+      {
+        "paper_id": "2401.15884v3",
+        "quote": "Specifically, the inputs are rewritten into queries composed of keywords by ChatGPT to mimic the daily usage of search engine.",
+        "required": true
+      },
+      {
+        "paper_id": "2401.15884v3",
+        "quote": "In CRAG, a public and accessible commercial web search API is adopted to generate a series of URL links for every query.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:CRAG",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q025",
+    "split": "test",
+    "type": "cross_paper",
+    "difficulty": "hard",
+    "question": "How do CRAG and Self-RAG differ in how they judge and act on retrieved documents?",
+    "answerable": true,
+    "reference_answer": "In Self-RAG the language model itself generates reflection tokens that decide whether retrieval is needed and self-evaluate its output, filtering out irrelevant passages through self-reflection without external models at inference. CRAG instead targets cases where the retriever returns inaccurate results and judges the retrieved documents with a separate lightweight retrieval evaluator (0.77B), which its authors contrast with Self-RAG's critic, an instruction-tuned LLaMA-2 (7B).",
+    "key_facts": [
+      "Self-RAG uses reflection tokens generated by the LM to decide the need for retrieval and to self-evaluate generation quality",
+      "Self-RAG filters irrelevant passages through self-reflection without relying on external models at inference",
+      "CRAG focuses on scenarios where the retriever returns inaccurate results, rather than on whether retrieval is necessary",
+      "CRAG's retrieval evaluator is lightweight (0.77B) compared with Self-RAG's critic, an instruction-tuned LLaMA-2 (7B)"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2310.11511v1",
+        "quote": "Other works use general control tokens to guide LM generation (Lu et al., 2022; Korbak et al., 2023), while SELF-RAG uses reflection tokens to decide the need for retrieval and to self-evaluate generation quality.",
+        "required": true
+      },
+      {
+        "paper_id": "2310.11511v1",
+        "quote": "SELF-RAG processes passages in parallel and filters out irrelevant ones through self-reflection, without relying on external models at inference.",
+        "required": true
+      },
+      {
+        "paper_id": "2401.15884v3",
+        "quote": "These approaches target on exploiting retrieval as a useful tool to augment generation or whether retrieval is necessary, while this study particularly studies the scenarios where the retriever returns inaccurate results.",
+        "required": true
+      },
+      {
+        "paper_id": "2401.15884v3",
+        "quote": "Compared with the critic model of Self-RAG (Asai et al., 2024) that instruction-tuned LLaMA-2 (7B), the evaluator designed in CRAG demonstrates the advantages of being quite lightweight (0.77B).",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:CRAG",
+      "paper:Self-RAG",
+      "seed",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q026",
+    "split": "test",
+    "type": "method",
+    "difficulty": "hard",
+    "question": "How does GraphRAG use Leiden community detection to build its index, and how are the resulting communities used to answer a global question about the whole corpus?",
+    "answerable": true,
+    "reference_answer": "GraphRAG runs Leiden community detection hierarchically over its graph index, recursively detecting sub-communities inside each community until it reaches leaf communities that cannot be partitioned further. An LLM then writes community summaries bottom-up, with higher-level summaries incorporating lower-level ones. To answer a global question, the community summaries are used to generate intermediate answers in parallel (a map step), each scored 0-100 for helpfulness, with score-0 answers filtered out; the remaining answers are sorted by score and added to a new context window until the token limit is reached, and this context is used to generate the global answer (the reduce step).",
+    "key_facts": [
+      "GraphRAG applies Leiden community detection hierarchically, recursively detecting sub-communities until reaching leaf communities that cannot be partitioned further",
+      "Community summaries are generated bottom-up, with higher-level summaries recursively incorporating lower-level summaries",
+      "At query time intermediate answers are generated in parallel, the LLM scores each 0-100 for how helpful it is, and answers scoring 0 are filtered out",
+      "Intermediate answers are sorted by helpfulness score and added to a new context window until the token limit is reached, and this context is used to generate the global answer"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2404.16130v2",
+        "quote": "In our pipeline, we use Leiden community detection (Traag et al., 2019) in a hierarchical manner, recursively detecting sub-communities within each detected community until reaching leaf communities that can no longer be partitioned.",
+        "required": true
+      },
+      {
+        "paper_id": "2404.16130v2",
+        "quote": "These summaries are generated in a bottom-up manner following the hierarchical structure of extracted communities, with summaries at higher levels of the hierarchy recursively incorporating lower-level summaries.",
+        "required": true
+      },
+      {
+        "paper_id": "2404.16130v2",
+        "quote": "Map community answers. Intermediate answers are generated in parallel. The LLM is also asked to generate a score between 0-100 indicating how helpful the generated answer is in answering the target question. Answers with score 0 are filtered out.",
+        "required": true
+      },
+      {
+        "paper_id": "2404.16130v2",
+        "quote": "Intermediate community answers are sorted in descending order of helpfulness score and iteratively added into a new context window until the token limit is reached. This final context is used to generate the global answer returned to the user.",
+        "required": true
+      },
+      {
+        "paper_id": "2404.16130v2",
+        "quote": "Finally, GraphRAG answers queries through map-reduce processing of community summaries; in the map step, the summaries are used to provide partial answers to the query independently and in parallel,",
+        "required": false
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:GraphRAG",
+      "reserve",
+      "lexical_overlap:high"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q027",
+    "split": "dev",
+    "type": "list",
+    "difficulty": "easy",
+    "question": "What are the three RAG paradigms described in the RAG survey, and what characterises each one?",
+    "answerable": true,
+    "reference_answer": "The survey groups RAG into three stages: Naive RAG, Advanced RAG and Modular RAG. Naive RAG is the traditional indexing, retrieval and generation process, also called a \"Retrieve-Read\" framework. Advanced RAG improves retrieval quality with pre-retrieval and post-retrieval strategies, and Modular RAG goes further, offering more adaptability and versatility through strategies such as adding a search module for similarity search and fine-tuning the retriever.",
+    "key_facts": [
+      "The survey categorises RAG into three stages: Naive RAG, Advanced RAG and Modular RAG",
+      "Naive RAG follows a traditional indexing, retrieval and generation process, also called a Retrieve-Read framework",
+      "Advanced RAG improves retrieval quality with pre-retrieval and post-retrieval strategies",
+      "Modular RAG offers greater adaptability and versatility, for example by adding a search module and fine-tuning the retriever"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2312.10997v5",
+        "quote": "The RAG research paradigm is continuously evolving, and we categorize it into three stages: Naive RAG, Advanced RAG, and Modular RAG, as showed in Figure 3.",
+        "required": true
+      },
+      {
+        "paper_id": "2312.10997v5",
+        "quote": "The Naive RAG follows a traditional process that includes indexing, retrieval, and generation, which is also characterized as a \"Retrieve-Read\" framework [7].",
+        "required": true
+      },
+      {
+        "paper_id": "2312.10997v5",
+        "quote": "Advanced RAG introduces specific improvements to overcome the limitations of Naive RAG. Focusing on enhancing retrieval quality, it employs pre-retrieval and post-retrieval strategies.",
+        "required": true
+      },
+      {
+        "paper_id": "2312.10997v5",
+        "quote": "The modular RAG architecture advances beyond the for-mer two RAG paradigms, offering enhanced adaptability and versatility. It incorporates diverse strategies for improving its components, such as adding a search module for similarity searches and refining the retriever through fine-tuning.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:RAG Survey",
+      "reserve",
+      "lexical_overlap:high"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q028",
+    "split": "dev",
+    "type": "definition",
+    "difficulty": "med",
+    "question": "How does RAGAS define faithfulness, and how does it compute the faithfulness score?",
+    "answerable": true,
+    "reference_answer": "In RAGAS, an answer is faithful to the retrieved context if the claims it makes can be inferred from that context. To score it, an LLM first breaks the answer into a set of statements, then checks each statement against the context with a verification step. The faithfulness score F is the number of supported statements divided by the total number of statements.",
+    "key_facts": [
+      "An answer is faithful to the context if the claims made in the answer can be inferred from the context",
+      "An LLM first extracts a set of statements from the answer",
+      "The LLM verifies whether each statement can be inferred from the context",
+      "The faithfulness score is the number of supported statements divided by the total number of statements"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2309.15217v2",
+        "quote": "We say that the answer as(q) is faithful to the context c(q) if the claims that are made in the answer can be inferred from the context.",
+        "required": true
+      },
+      {
+        "paper_id": "2309.15217v2",
+        "quote": "To estimate faithfulness, we first use an LLM to extract a set of statements, S(as(q)). The aim of this step is to decompose longer sentences into shorter and more focused assertions.",
+        "required": true
+      },
+      {
+        "paper_id": "2309.15217v2",
+        "quote": "in S, the LLM determines if si can be inferred from c(q) using a verification function v(si, c(q)).",
+        "required": true
+      },
+      {
+        "paper_id": "2309.15217v2",
+        "quote": "The final faithfulness score, F , is then computed as F = |V | |S| , where |V | is the number of statements that were supported according to the LLM and |S| is the total number of statements.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:RAGAS",
+      "lexical_overlap:high"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q029",
+    "split": "test",
+    "type": "numeric",
+    "difficulty": "med",
+    "question": "In the ARES paper, how much less human labelling does ARES use than the baseline that scores RAG systems from sampled annotations, and is it still more accurate?",
+    "answerable": true,
+    "reference_answer": "The sampled-annotations baseline sampled 150 datapoints from each mock RAG system, 1,350 annotations in total. ARES used 78% fewer annotations than that, yet its Kendall's tau was still 0.08 higher on average across context relevance and answer relevance.",
+    "key_facts": [
+      "The sampled-annotations baseline used 150 datapoints from each mock RAG system, totalling 1,350 annotations",
+      "ARES used 78% less annotations than the sampled-annotations baseline",
+      "ARES's Kendall's tau was 0.08 higher on average across context and answer relevance than the sampled-annotations baseline"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2311.09476v2",
+        "quote": "Furthermore, we included a sampled annotations configuration, in which we sampled 150-datapoints from each mock RAG system, totalling 1,350 annotations.",
+        "required": true
+      },
+      {
+        "paper_id": "2311.09476v2",
+        "quote": "Even with all these annotations, the Kendall's τ for ARES is 0.08 higher on average, across both context and answer relevance, compared to sampled annotations, despite using 78% less annotations.",
+        "required": true
+      },
+      {
+        "paper_id": "2311.09476v2",
+        "quote": "Compared to annotation-based evaluation methods, ARES is substantially more accurate and efficient, requiring 78% less annotations than the baseline approach.",
+        "required": false
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:ARES",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q030",
+    "split": "test",
+    "type": "factoid",
+    "difficulty": "med",
+    "question": "Which two datasets was GraphRAG evaluated on, and about how many tokens did each one contain?",
+    "answerable": true,
+    "reference_answer": "GraphRAG was evaluated on podcast transcripts from Behind the Tech with Kevin Scott, about 1 million tokens split into 1669 chunks of 600 tokens, and on a benchmark of news articles published from September 2013 to December 2023, about 1.7 million tokens split into 3197 chunks of 600 tokens.",
+    "key_facts": [
+      "One dataset was public transcripts of the Behind the Tech with Kevin Scott podcast",
+      "The podcast corpus was about 1 million tokens, split into 1669 chunks of 600 tokens",
+      "The other dataset was a benchmark of news articles published from September 2013 to December 2023",
+      "The news corpus was about 1.7 million tokens, split into 3197 chunks of 600 tokens"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2404.16130v2",
+        "quote": "Podcast transcripts. Public transcripts of Behind the Tech with Kevin Scott, a podcast featuring conversations between Microsoft CTO Kevin Scott and various thought leaders in science and technology (Scott, 2024).",
+        "required": true
+      },
+      {
+        "paper_id": "2404.16130v2",
+        "quote": "This corpus was divided into 1669 × 600-token text chunks, with 100-token overlaps between chunks (∼1 million tokens).",
+        "required": true
+      },
+      {
+        "paper_id": "2404.16130v2",
+        "quote": "News articles. A benchmark dataset comprised of news articles published from September 2013 to December 2023 in a range of categories, including entertainment, business, sports, technology, health, and science (Tang and Yang, 2024).",
+        "required": true
+      },
+      {
+        "paper_id": "2404.16130v2",
+        "quote": "The corpus is divided into 3197 × 600-token text chunks, with 100-token overlaps between chunks (∼1.7 million tokens).",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:GraphRAG",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q031",
+    "split": "test",
+    "type": "definition",
+    "difficulty": "med",
+    "question": "What does the RAG survey mean by recursive retrieval?",
+    "answerable": true,
+    "reference_answer": "The survey describes recursive retrieval as a technique used to improve the depth and relevance of search results by iteratively refining search queries based on the results of previous searches. Through this feedback loop it gradually converges on the most pertinent information.",
+    "key_facts": [
+      "Recursive retrieval aims to improve the depth and relevance of search results",
+      "It iteratively refines search queries based on the results obtained from previous searches",
+      "It gradually converges on the most pertinent information through a feedback loop"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2312.10997v5",
+        "quote": "Recursive retrieval is often used in information retrieval and NLP to improve the depth and relevance of search results. The process involves iteratively refining search queries based on the results obtained from previous searches.",
+        "required": true
+      },
+      {
+        "paper_id": "2312.10997v5",
+        "quote": "Recursive Retrieval aims to enhance the search experience by gradually converging on the most pertinent information through a feedback loop.",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:RAG Survey",
+      "lexical_overlap:high"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q032",
+    "split": "dev",
+    "type": "cross_paper",
+    "difficulty": "hard",
+    "question": "How do RAGAS and ARES differ in how much human-annotated data they need to evaluate a RAG system?",
+    "answerable": true,
+    "reference_answer": "RAGAS is designed to need no human-annotated data: it assumes human-annotated datasets and reference answers are usually unavailable, so its metrics are fully self-contained and reference-free. ARES does need a small human-annotated set, a human preference validation set of approximately 150 annotated datapoints or more, which prediction-powered inference (PPI) uses to compute confidence intervals.",
+    "key_facts": [
+      "RAGAS uses fully self-contained, reference-free metrics because human-annotated datasets or reference answers are usually not available",
+      "ARES needs a small human preference validation set of approximately 150 annotated datapoints or more",
+      "ARES uses this annotated set in prediction-powered inference (PPI) to compute confidence intervals"
+    ],
+    "evidence": [
+      {
+        "paper_id": "2309.15217v2",
+        "quote": "When building a RAG system, we usually do not have access to human-annotated datasets or reference answers. We therefore focus on metrics that are fully self-contained and reference-free.",
+        "required": true
+      },
+      {
+        "paper_id": "2311.09476v2",
+        "quote": "PPI utilizes a small set of human annotated datapoints for computing its confidence intervals; we designate this annotated set as our human preference validation set, which is composed of approximately 150 annotated datapoints or more",
+        "required": true
+      }
+    ],
+    "absent_terms": [],
+    "tags": [
+      "paper:RAGAS",
+      "paper:ARES",
+      "seed",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q033",
+    "split": "test",
+    "type": "unanswerable",
+    "difficulty": "easy",
+    "question": "How much does OpenAI charge per million tokens for its text-embedding-3-small embedding model?",
+    "answerable": false,
+    "reference_answer": "I don't know based on the provided papers. None of the 20 papers mentions text-embedding-3-small or gives any OpenAI embedding prices, so the system should refuse.",
+    "key_facts": [],
+    "evidence": [],
+    "absent_terms": [
+      "text-embedding-3-small",
+      "per million tokens",
+      "$0.02"
+    ],
+    "tags": [
+      "seed",
+      "unanswerable:out_of_corpus",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q034",
+    "split": "test",
+    "type": "unanswerable",
+    "difficulty": "easy",
+    "question": "How many minutes should I boil an egg to get a soft, runny yolk?",
+    "answerable": false,
+    "reference_answer": "I don't know based on the provided papers. The corpus is about retrieval-augmented generation and says nothing about cooking eggs, so the system should refuse.",
+    "key_facts": [],
+    "evidence": [],
+    "absent_terms": [
+      "boil",
+      "runny",
+      "soft yolk"
+    ],
+    "tags": [
+      "seed",
+      "unanswerable:off_topic",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q035",
+    "split": "dev",
+    "type": "unanswerable",
+    "difficulty": "med",
+    "question": "How does Matryoshka Representation Learning let an embedding model's vectors be truncated to fewer dimensions without retraining?",
+    "answerable": false,
+    "reference_answer": "I don't know based on the provided papers. None of the 20 papers discusses Matryoshka Representation Learning or truncating embedding vectors to fewer dimensions, so the system should refuse.",
+    "key_facts": [],
+    "evidence": [],
+    "absent_terms": [
+      "Matryoshka",
+      "nested dimension",
+      "embedding dimension"
+    ],
+    "tags": [
+      "unanswerable:out_of_corpus",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q036",
+    "split": "dev",
+    "type": "unanswerable",
+    "difficulty": "med",
+    "question": "What was the estimated carbon footprint, in tonnes of CO2, of training the largest RETRO model?",
+    "answerable": false,
+    "reference_answer": "I don't know based on the provided papers. The RETRO paper only notes in general terms that training large language models has a significant energy cost and never gives a carbon or energy figure for RETRO, so the system should refuse.",
+    "key_facts": [],
+    "evidence": [],
+    "absent_terms": [
+      "carbon",
+      "CO2",
+      "kWh",
+      "tonnes"
+    ],
+    "tags": [
+      "paper:RETRO",
+      "unanswerable:missing_detail",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q037",
+    "split": "test",
+    "type": "unanswerable",
+    "difficulty": "hard",
+    "question": "How much extra latency per query does HyDE's hypothetical-document generation step add compared with plain Contriever retrieval?",
+    "answerable": false,
+    "reference_answer": "I don't know based on the provided papers. The HyDE paper reports retrieval quality only and never measures query latency or the time cost of generating hypothetical documents, so the system should refuse.",
+    "key_facts": [],
+    "evidence": [],
+    "absent_terms": [
+      "HyDE latency",
+      "added latency",
+      "extra latency",
+      "generation latency"
+    ],
+    "tags": [
+      "paper:HyDE",
+      "unanswerable:missing_detail",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q038",
+    "split": "test",
+    "type": "unanswerable",
+    "difficulty": "hard",
+    "question": "How many GPU-hours did it take to train the 13B Self-RAG generator on its four A100 GPUs?",
+    "answerable": false,
+    "reference_answer": "I don't know based on the provided papers. The Self-RAG paper gives the training hardware (4 Nvidia A100 GPUs with 80GB) and settings such as 3 epochs, but never reports how long training took, so the system should refuse.",
+    "key_facts": [],
+    "evidence": [],
+    "absent_terms": [
+      "GPU-hours",
+      "hours to train",
+      "training took",
+      "Self-RAG training time"
+    ],
+    "tags": [
+      "paper:Self-RAG",
+      "unanswerable:missing_detail",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q039",
+    "split": "test",
+    "type": "unanswerable",
+    "difficulty": "med",
+    "question": "In Anthropic's Contextual Retrieval technique, by how much did combining contextual embeddings with contextual BM25 reduce failed retrievals?",
+    "answerable": false,
+    "reference_answer": "I don't know based on the provided papers. None of the 20 papers describes Anthropic's Contextual Retrieval or contextual BM25, so the system should refuse.",
+    "key_facts": [],
+    "evidence": [],
+    "absent_terms": [
+      "Contextual Retrieval",
+      "contextual BM25",
+      "Anthropic's Contextual"
+    ],
+    "tags": [
+      "unanswerable:out_of_corpus",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  },
+  {
+    "id": "q040",
+    "split": "test",
+    "type": "unanswerable",
+    "difficulty": "hard",
+    "question": "In the GraphRAG paper, how much did GraphRAG's comprehensiveness win rate over vector RAG change when the authors replaced GPT-4 with Llama 3 as the LLM?",
+    "answerable": false,
+    "reference_answer": "I don't know based on the provided papers. The GraphRAG paper reports its results with GPT-4 and never runs GraphRAG with Llama 3 (no paper in the corpus mentions Llama 3), so the premise is unsupported and the system should refuse.",
+    "key_facts": [],
+    "evidence": [],
+    "absent_terms": [
+      "Llama 3",
+      "Llama-3",
+      "Llama3"
+    ],
+    "tags": [
+      "paper:GraphRAG",
+      "unanswerable:false_premise",
+      "lexical_overlap:low"
+    ],
+    "source": "human",
+    "reviewed": true
+  }
+]

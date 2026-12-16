@@ -36,17 +36,6 @@ describe("buildContext", () => {
     it("returns an empty string for no chunks", () => {
         expect(buildContext([])).toBe("");
     });
-
-    it("keeps the legacy .txt format for the old pipeline", () => {
-        const context = buildContext([
-            {payload: {filePath: "src/docs/altman.txt", paragraphIndex: 1, text: "Altman studied at Stanford.", title: "Sam Altman", section: null}},
-            {payload: {filePath: "src/docs/jason.txt", paragraphIndex: 25, text: "Karate.", title: "Jason Statham", section: "Personal life"}},
-        ]);
-        expect(context).toBe(
-            "File: src/docs/altman.txt - Paragraph 2 (Sam Altman): Altman studied at Stanford.\n\n" +
-            "File: src/docs/jason.txt - Paragraph 26 (Jason Statham — Personal life): Karate.",
-        );
-    });
 });
 
 describe("helpers", () => {
