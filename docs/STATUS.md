@@ -38,7 +38,7 @@ Run as waves: [STEP4_PLAN.md](STEP4_PLAN.md). Step 4 touches docs and two small 
 | A4.2 | `check:numbers` → every result number traced to a committed file | ✅ All 112 numbers traced to the three committed results files; 0 allow-listed; block current |
 | A4.3 | Clean-clone quick start through `index --dry-run` (needs the owner's OK for the arXiv download) | ✅ Owner's OK. Copy of the working tree without `.env`, `.cache`, `data/pdfs`, `data/text` (symlinked `node_modules`), key variables unset: `data:download` 20 of 20 downloaded, all SHA-256 match, 20 requests, 82 s; `index --dry-run` with outbound network blocked (`sandbox-exec`): 1,091 chunks, 302,934 tokens, est $0.00605868, "no API call was made", no cache written |
 | A4.4 | No `{PLACEHOLDER}`; mermaid, links and tables render on GitHub | ✅ grep empty; 50 relative links, 0 broken. GitHub rendering: the owner checks after the push, before the tag |
-| A4.5 | Judge caveat and licensing notes present | ✅ "not yet validated against human labels" in Evaluation method and Limitations; Dataset and licensing section with paper licences, arXiv attribution and the ISC code licence |
+| A4.5 | Judge caveat and licensing notes present | ✅ "not yet validated against human labels" in Evaluation method (the Limitations bullet was removed by the owner after the Step 4 commit); Dataset and licensing section with paper licences, arXiv attribution and the ISC code licence |
 | A4.6 | `npm test`, `npm run typecheck`, CI green | ✅ typecheck 0; 961 passed, 7 skipped; CI checked after the push |
 
 ## Done

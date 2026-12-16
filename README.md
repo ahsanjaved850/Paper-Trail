@@ -227,7 +227,6 @@ Full reports: [results/ablation-2026-12-16/results.md](results/ablation-2026-12-
 ## Limitations
 
 - **Small test set.** 24 answerable test questions: one question moves a rate by about 0.042, and most differences between configs are not significant.
-- **One judge, not human-validated.** A single local judge scores faithfulness and correctness, and it looks lenient.
 - **Default chosen on test.** R3 was picked from the ablation on the test split, so its numbers are slightly optimistic; the thresholds were tuned on dev.
 - **Soft refusals are not detected.** An answer that says the context lacks the information in its own words (q005) counts as an answer, not a refusal.
 - **"Gold cited" undercounts.** Only chunks that overlap a golden evidence quote count as gold, so citing another passage that states the same fact counts as a miss (q012 in the R2 run).
