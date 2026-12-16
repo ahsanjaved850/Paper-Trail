@@ -2,9 +2,26 @@
 
 All notable changes to PaperTrail, one entry per tag, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates come from `git log`. Measured results are copied from [docs/STATUS.md](docs/STATUS.md) and the committed files under `results/`; the full tables live there.
 
+## [Unreleased]
+
+### Changed
+
+- Web page redesign (`public/`), same API and the same safety rules (text inserted with `textContent` only, arXiv-only links, nothing loaded from other origins):
+  - starter questions that ask in one click, including an off-topic one that shows the refusal;
+  - the Ask button and character counter inside the question box, a progress bar while answering;
+  - the answer card repeats the question; refusals are shown as a callout headed "No answer in the papers"; sources are two-line cards (paper title, then section and pages);
+  - time per stage (embed, retrieve, rerank, LLM) as a bar, with token counts;
+  - the retrieval config picker folded into a collapsible control; `/` focuses the question box; a footer naming the stack.
+- `test/ui.test.js`: 4 new tests (time breakdown, token counts, source cards); `npm test` 965 passed, 7 skipped.
+
 ## step-4 — 2026-12-16
 
 Presentation: README rewrite with generated numbers, final STATUS, CHANGELOG and LICENSE ([docs/STEP4_PLAN.md](docs/STEP4_PLAN.md)). No pipeline change.
+
+Commits:
+
+- `ead9f2c` docs: README and evaluation write-up
+- `af31734` docs: drop the judge-validation bullet from README limitations (tag `step-4`)
 
 ### Added
 
