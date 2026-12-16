@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
-import {FINAL_TOP_K, RRF_K} from "../src/papertrail/config.js";
-import {rrf} from "../src/papertrail/retrieval/rrf.js";
+import {FINAL_TOP_K, RRF_K} from "../src/config.js";
+import {rrf} from "../src/retrieval/rrf.js";
 
 /** @param {string} id @param {number} [score] */
 const item = (id, score = 1) => ({chunkId: id, payload: {chunkId: id, text: `text ${id}`}, score, source: "dense"});

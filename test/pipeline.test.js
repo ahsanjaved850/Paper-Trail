@@ -1,8 +1,8 @@
 import {describe, expect, it, vi} from "vitest";
-import {BM25_MIN_SCORE, CHAT_MODEL, DENSE_SCORE_THRESHOLD, DENSE_TOP_K, EMBEDDING_MODEL, EVAL_TOP_K, FINAL_TOP_K, LLM_OPTIONS, REFUSAL_SENTENCE} from "../src/papertrail/config.js";
-import {RETRIEVAL_CONFIGS, ask, configHash, resolveConfig, retrieve} from "../src/papertrail/pipeline.js";
-import {chunkIdFor, paperSearchText} from "../src/papertrail/prepareChunks.js";
-import {buildBM25Index, scoreBM25} from "../src/papertrail/retrieval/bm25Memory.js";
+import {BM25_MIN_SCORE, CHAT_MODEL, DENSE_SCORE_THRESHOLD, DENSE_TOP_K, EMBEDDING_MODEL, EVAL_TOP_K, FINAL_TOP_K, LLM_OPTIONS, REFUSAL_SENTENCE} from "../src/config.js";
+import {RETRIEVAL_CONFIGS, ask, configHash, resolveConfig, retrieve} from "../src/pipeline.js";
+import {chunkIdFor, paperSearchText} from "../src/prepareChunks.js";
+import {buildBM25Index, scoreBM25} from "../src/retrieval/bm25Memory.js";
 
 /**
  * A paper chunk with the full PRD §5.2 payload.

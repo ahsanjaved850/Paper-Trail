@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {buildMatchIndex, dehyphenate, matchForm, normalizeText} from "../src/papertrail/ingest/normalizeText.js";
+import {buildMatchIndex, dehyphenate, matchForm, normalizeText} from "../src/ingest/normalizeText.js";
 
 describe("normalizeText", () => {
     it("expands ligatures with NFKC (PRD P1)", () => {

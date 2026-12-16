@@ -89,7 +89,7 @@ export {};
  * LEGACY payload of the 4-bio .txt baseline (prepareChunks.js .txt mode, eval:bm25). Not used for papers.
  * @typedef {object} LegacyChunkPayload
  * @property {string} text
- * @property {string} filePath - Project-relative, e.g. "src/docs/altman.txt".
+ * @property {string} filePath - Project-relative, e.g. "qdrant_demo/docs/altman.txt".
  * @property {number} paragraphIndex
  * @property {string | null} section
  * @property {string} title

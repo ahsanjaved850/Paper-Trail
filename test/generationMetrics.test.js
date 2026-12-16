@@ -6,11 +6,11 @@ import {
     rate,
     summarizeGeneration,
     summarizeJudge,
-} from "../src/papertrail/eval/metrics/generation.js";
+} from "../src/eval/metrics/generation.js";
 
 // Toy records with hand-computed answers (PRD §14.3). No LLM, no I/O.
 
-/** @returns {import("../src/papertrail/eval/metrics/generation.js").GenerationRecord} */
+/** @returns {import("../src/eval/metrics/generation.js").GenerationRecord} */
 function rec(overrides) {
     return {id: "q", answerable: true, refused: false, citedNumbers: [1], invalidCitations: 0, contextGrades: [2, 0, 0, 0, 0], outputTokens: 50, ...overrides};
 }

@@ -1,5 +1,5 @@
 import path from "node:path";
-import {fileURLToPath} from "node:url";
+import {fileURLToPath, pathToFileURL} from "node:url";
 
 // Every tunable value lives in this file (PRD §5.3). Modules import constants from here instead of
 // hard-coding numbers, so an experiment is a config change, not a code change.
@@ -43,9 +43,10 @@ function envNumber(name, fallback) {
 // so the scripts work no matter which folder you run them from.
 
 /** Absolute path of the project root (the folder holding package.json and .env). */
-export const PROJECT_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+export const PROJECT_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
-const DOCS_DIR = new URL("../docs/", import.meta.url);
+/** The 4 sample bios (the offline eval:bm25 fixture) live with the old demo in qdrant_demo/docs/. */
+const DOCS_DIR = pathToFileURL(path.join(PROJECT_ROOT, "qdrant_demo", "docs") + path.sep);
 
 /** `data/`: manifest and golden set are committed; pdfs/, text/ and chunks/ are gitignored (PRD C11). */
 export const DATA_DIR = path.join(PROJECT_ROOT, "data");
@@ -67,7 +68,7 @@ export const SPEND_LEDGER_PATH = path.join(CACHE_DIR, "spend.jsonl");
 /**
  * The 4 sample bios, used only by `npm run eval:bm25` (in-memory BM25, no Qdrant). The paper pipeline
  * indexes and searches the papers in data/papers.manifest.json instead.
- * - `id`: project-relative path with forward slashes, e.g. "src/docs/altman.txt": the BM25 payload's
+ * - `id`: project-relative path with forward slashes, e.g. "qdrant_demo/docs/altman.txt": the BM25 payload's
  *   `filePath`.
  * - `path`: absolute path on this machine, used only to read the file.
  * - `title`: who or what the document is about. It is put in front of every chunk before embedding and
@@ -82,7 +83,7 @@ export const DOCUMENTS = [
     { name: "musk.txt", title: "Elon Musk" },
     { name: "altman.txt", title: "Sam Altman" },
 ].map(({ name, title }) => ({
-    id: `src/docs/${name}`,
+    id: `qdrant_demo/docs/${name}`,
     path: fileURLToPath(new URL(name, DOCS_DIR)),
     title,
 }));

@@ -1,5 +1,5 @@
 // Remove Wikipedia clutter that adds noise to embeddings and BM25 without adding facts.
-// Every pattern below was taken from the documents in src/docs/. Real sentences are never removed:
+// Every pattern below was taken from the documents in qdrant_demo/docs/. Real sentences are never removed:
 // only reference markers, maintenance banners, navigation lines and embed boilerplate.
 
 // Whole lines that are page navigation or maintenance notices, not content.

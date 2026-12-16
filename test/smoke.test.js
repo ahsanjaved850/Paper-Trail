@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
-import * as config from "../src/papertrail/config.js";
-import {requireVars} from "../src/papertrail/env.js";
+import * as config from "../src/config.js";
+import {requireVars} from "../src/env.js";
 
 // Wave 0 smoke tests: config and env load without keys or network, and the shared values are sane.
 

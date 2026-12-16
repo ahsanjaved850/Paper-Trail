@@ -2,11 +2,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {openCache} from "../src/papertrail/cache.js";
-import {EMBEDDING_DIM, EMBEDDING_MAX_INPUT_TOKENS, EMBEDDING_MODEL} from "../src/papertrail/config.js";
-import {createEmbeddingProvider} from "../src/papertrail/providers/embedding/index.js";
-import {approxTokens, createOpenAIEmbeddingProvider, planBatches} from "../src/papertrail/providers/embedding/openai.js";
-import {readLedger} from "../src/papertrail/spendGuard.js";
+import {openCache} from "../src/cache.js";
+import {EMBEDDING_DIM, EMBEDDING_MAX_INPUT_TOKENS, EMBEDDING_MODEL} from "../src/config.js";
+import {createEmbeddingProvider} from "../src/providers/embedding/index.js";
+import {approxTokens, createOpenAIEmbeddingProvider, planBatches} from "../src/providers/embedding/openai.js";
+import {readLedger} from "../src/spendGuard.js";
 
 // Offline: the OpenAI client is always a mock (no real API call, no key needed), and the cache and ledger
 // live in a temp folder per test, never in the project's .cache/.

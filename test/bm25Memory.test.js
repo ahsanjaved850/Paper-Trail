@@ -1,15 +1,15 @@
 import fs from "node:fs";
 import {describe, expect, it} from "vitest";
-import {EVAL_CASES, runEval} from "../src/papertrail/eval/bm25Eval.js";
-import {loadPapers, pdfPathFor} from "../src/papertrail/ingest/manifest.js";
-import {chunkIdFor, loadPaperChunks, paperSearchText} from "../src/papertrail/prepareChunks.js";
+import {EVAL_CASES, runEval} from "../src/eval/bm25Eval.js";
+import {loadPapers, pdfPathFor} from "../src/ingest/manifest.js";
+import {chunkIdFor, loadPaperChunks, paperSearchText} from "../src/prepareChunks.js";
 import {
     buildBM25Index,
     buildPaperBM25Index,
     retrieveBM25,
     retrieveLegacyBM25,
     scoreBM25,
-} from "../src/papertrail/retrieval/bm25Memory.js";
+} from "../src/retrieval/bm25Memory.js";
 
 /** A paper-mode PreparedChunk with just enough payload for BM25. */
 function paperChunk(paperId, title, section, text) {
@@ -51,8 +51,8 @@ describe("scoreBM25", () => {
     });
 
     it("gives legacy .txt chunks a filePath#paragraphIndex id", () => {
-        const index = buildBM25Index([{searchText: "Jason Statham: karate black belt", payload: {filePath: "src/docs/jason.txt", paragraphIndex: 3, text: "karate"}}]);
-        expect(scoreBM25(index, "karate", 5, 0)[0].chunkId).toBe("src/docs/jason.txt#3");
+        const index = buildBM25Index([{searchText: "Jason Statham: karate black belt", payload: {filePath: "qdrant_demo/docs/jason.txt", paragraphIndex: 3, text: "karate"}}]);
+        expect(scoreBM25(index, "karate", 5, 0)[0].chunkId).toBe("qdrant_demo/docs/jason.txt#3");
     });
 
     it("retrieveBM25 searches an injected index", async () => {

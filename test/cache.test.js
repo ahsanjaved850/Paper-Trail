@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {afterEach, beforeEach, describe, expect, it} from "vitest";
-import {appendJsonl, cacheKey, canonicalJson, openCache, readJsonl} from "../src/papertrail/cache.js";
+import {appendJsonl, cacheKey, canonicalJson, openCache, readJsonl} from "../src/cache.js";
 
 // Offline: every test uses its own temp folder, never the project's .cache/.
 

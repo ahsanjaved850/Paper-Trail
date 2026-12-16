@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from "vitest";
-import {DENSE_SCORE_THRESHOLD, DENSE_TOP_K} from "../src/papertrail/config.js";
-import {embedQuery, pointsToRanked, retrieveDense, searchDense} from "../src/papertrail/retrieval/dense.js";
+import {DENSE_SCORE_THRESHOLD, DENSE_TOP_K} from "../src/config.js";
+import {embedQuery, pointsToRanked, retrieveDense, searchDense} from "../src/retrieval/dense.js";
 
 describe("pointsToRanked", () => {
     it("maps points to RankedResults keyed by payload.chunkId", () => {

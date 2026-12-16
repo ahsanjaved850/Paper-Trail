@@ -10,7 +10,7 @@ import {
     paperHitAtK,
     scoreQuestion,
     summarizeRetrieval,
-} from "../src/papertrail/eval/metrics/retrieval.js";
+} from "../src/eval/metrics/retrieval.js";
 
 const LOG2_3 = Math.log2(3); // 1.58496...
 const LOG2_5 = Math.log2(5); // 2.32193...
@@ -94,7 +94,7 @@ describe("scoreQuestion (toy collection, hand-computed)", () => {
     const c5 = {paperId: P3, charStart: 100, charEnd: 200}; // same offsets as A, other paper -> 0
     const c6 = {paperId: P1, charStart: 150, charEnd: 260}; // 50 of A = 50% -> 1 (not retrieved)
     const collection = [c1, c2, c3, c4, c5, c6];
-    /** @returns {import("../src/papertrail/types.js").RankedResult} */
+    /** @returns {import("../src/types.js").RankedResult} */
     const asResult = (/** @type {any} */ payload, /** @type {number} */ i) => ({chunkId: `c${i}`, payload, score: 1 - i / 10, source: "rrf"});
 
     it("computes every metric at every k", () => {

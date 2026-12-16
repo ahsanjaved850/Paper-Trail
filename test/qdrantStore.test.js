@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {QDRANT_UPSERT_BATCH, collectionName} from "../src/papertrail/config.js";
+import {QDRANT_UPSERT_BATCH, collectionName} from "../src/config.js";
 import {
     DENSE_VECTOR,
     collectionProblems,
@@ -9,7 +9,7 @@ import {
     ensureCollection,
     replacePaperPoints,
     toPoints,
-} from "../src/papertrail/store/qdrantStore.js";
+} from "../src/store/qdrantStore.js";
 import {createFakeQdrant} from "./helpers/fakeQdrant.js";
 
 const spec = collectionSpec({model: "text-embedding-3-small", dim: 4, chunker: "section_v1"});

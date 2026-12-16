@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from "vitest";
-import {REFUSAL_SENTENCE, RETRIEVAL_CONFIG} from "../src/papertrail/config.js";
-import {formatResult, parseArgs, run} from "../src/papertrail/query.js";
+import {REFUSAL_SENTENCE, RETRIEVAL_CONFIG} from "../src/config.js";
+import {formatResult, parseArgs, run} from "../src/query.js";
 
 /** @type {any} */
 const RESULT = {

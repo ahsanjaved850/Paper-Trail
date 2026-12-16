@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {buildContext, formatPages, neutralizeBracketNumbers, passageLabel} from "../src/papertrail/buildContext.js";
+import {buildContext, formatPages, neutralizeBracketNumbers, passageLabel} from "../src/buildContext.js";
 
 /** A paper chunk payload with sensible defaults. */
 function paper(overrides = {}) {

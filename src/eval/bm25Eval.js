@@ -16,18 +16,18 @@ import {fileURLToPath} from "node:url";
 
 /** @type {EvalCase[]} */
 export const EVAL_CASES = [
-    { question: "who studied at stanford university?", doc: "src/docs/altman.txt", phrases: ["Stanford"] },
-    { question: "when did Musk arrive in Canada?", doc: "src/docs/musk.txt", phrases: ["arrived in Canada in June 1989"] },
-    { question: "What companies did Elon Musk found?", doc: "src/docs/musk.txt", phrases: ["founded"] }, // any Musk chunk saying he founded something
-    { question: "Where did Michael Jordan go to college?", doc: "src/docs/jordan.txt", phrases: ["North Carolina"] },
-    { question: "What martial art does Jason Statham practice?", doc: "src/docs/jason.txt", phrases: ["martial arts", "karate"] },
-    { question: "When was Sam Altman fired from OpenAI?", doc: "src/docs/altman.txt", phrases: ["November 17, 2023"] },
-    { question: "Who is Jason Statham's partner?", doc: "src/docs/jason.txt", phrases: ["Huntington-Whiteley"] },
-    { question: "How many children does Elon Musk have?", doc: "src/docs/musk.txt", phrases: ["14 children"] },
-    { question: "Which minor league baseball team did Jordan play for?", doc: "src/docs/jordan.txt", phrases: ["Birmingham Barons"] },
-    { question: "What is Worldcoin?", doc: "src/docs/altman.txt", phrases: ["Worldcoin"] },
-    { question: "Where was Elon Musk born?", doc: "src/docs/musk.txt", phrases: ["Pretoria"] },
-    { question: "Does Statham have a black belt?", doc: "src/docs/jason.txt", phrases: ["black belt"] },
+    { question: "who studied at stanford university?", doc: "qdrant_demo/docs/altman.txt", phrases: ["Stanford"] },
+    { question: "when did Musk arrive in Canada?", doc: "qdrant_demo/docs/musk.txt", phrases: ["arrived in Canada in June 1989"] },
+    { question: "What companies did Elon Musk found?", doc: "qdrant_demo/docs/musk.txt", phrases: ["founded"] }, // any Musk chunk saying he founded something
+    { question: "Where did Michael Jordan go to college?", doc: "qdrant_demo/docs/jordan.txt", phrases: ["North Carolina"] },
+    { question: "What martial art does Jason Statham practice?", doc: "qdrant_demo/docs/jason.txt", phrases: ["martial arts", "karate"] },
+    { question: "When was Sam Altman fired from OpenAI?", doc: "qdrant_demo/docs/altman.txt", phrases: ["November 17, 2023"] },
+    { question: "Who is Jason Statham's partner?", doc: "qdrant_demo/docs/jason.txt", phrases: ["Huntington-Whiteley"] },
+    { question: "How many children does Elon Musk have?", doc: "qdrant_demo/docs/musk.txt", phrases: ["14 children"] },
+    { question: "Which minor league baseball team did Jordan play for?", doc: "qdrant_demo/docs/jordan.txt", phrases: ["Birmingham Barons"] },
+    { question: "What is Worldcoin?", doc: "qdrant_demo/docs/altman.txt", phrases: ["Worldcoin"] },
+    { question: "Where was Elon Musk born?", doc: "qdrant_demo/docs/musk.txt", phrases: ["Pretoria"] },
+    { question: "Does Statham have a black belt?", doc: "qdrant_demo/docs/jason.txt", phrases: ["black belt"] },
 ];
 
 /** Questions the documents can't answer: ideally BM25 returns nothing for them. */
@@ -95,7 +95,7 @@ export function printReport(report, k = 5) {
     }
 }
 
-// Run only when executed directly (`node src/papertrail/eval/bm25Eval.js`), not when imported.
+// Run only when executed directly (`node src/eval/bm25Eval.js`), not when imported.
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const {retrieveLegacyBM25: retrieveBM25} = await import("../retrieval/bm25Memory.js");
     const K = 5;

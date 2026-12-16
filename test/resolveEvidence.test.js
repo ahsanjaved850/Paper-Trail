@@ -7,8 +7,8 @@ import {
     resolveEvidence,
     resolveQuote,
     spansCovered,
-} from "../src/papertrail/eval/resolveEvidence.js";
-import {normalizeText} from "../src/papertrail/ingest/normalizeText.js";
+} from "../src/eval/resolveEvidence.js";
+import {normalizeText} from "../src/ingest/normalizeText.js";
 
 const P = "2310.11511v1";
 // Already normalised, like CleanedPaper.fullText: line breaks kept, one space between words.

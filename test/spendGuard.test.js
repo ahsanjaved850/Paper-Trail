@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {afterEach, beforeEach, describe, expect, it} from "vitest";
-import {EMBED_PRICE_PER_1M_USD} from "../src/papertrail/config.js";
+import {EMBED_PRICE_PER_1M_USD} from "../src/config.js";
 import {
     appendSpend,
     assertUnderHardStop,
@@ -14,7 +14,7 @@ import {
     readLedger,
     reserveSpend,
     summarizeSpend,
-} from "../src/papertrail/spendGuard.js";
+} from "../src/spendGuard.js";
 
 // Offline: every test uses a ledger in its own temp folder, never the project's .cache/spend.jsonl.
 
@@ -30,7 +30,7 @@ afterEach(() => {
 
 const NOW = new Date(2026, 11, 15, 12, 0, 0); // local noon, 2026-12-15
 
-/** @param {Partial<import("../src/papertrail/types.js").SpendEntry>} over */
+/** @param {Partial<import("../src/types.js").SpendEntry>} over */
 function entry(over = {}) {
     return {ts: NOW.toISOString(), caller: "index", provider: "openai", model: "text-embedding-3-small", inputs: 10, tokens: 1000, usd: 0.00002, ...over};
 }

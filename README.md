@@ -4,7 +4,7 @@
 
 PaperTrail is a Retrieval-Augmented Generation (RAG) project in Node.js. It answers questions about 20 research papers on RAG, cites the exact paper and page behind every claim, and says "I don't know" when the papers don't contain the answer. Retrieval and answer quality are measured against a hand-checked test set, not judged by eye.
 
-> **Work in progress.** The pipeline runs end to end: the 20 papers are indexed in Qdrant, and `npm run ask` answers with page-level citations from a local model. The 40-question golden test set is written and reviewed, and the first baseline is measured (below). The full plan is in [docs/PRD.md](docs/PRD.md); progress is logged in [docs/STATUS.md](docs/STATUS.md).
+> **Work in progress.** Step 1 is finished: the 20 papers are indexed in Qdrant, `npm run ask` answers with page-level citations from a local model, a 40-question golden test set is written and reviewed, and the first baseline is measured (below). Step 2 (retrieval upgrades) is next. The full plan is in [docs/PRD.md](docs/PRD.md); progress is logged in [docs/STATUS.md](docs/STATUS.md).
 
 ## Design in brief
 
@@ -22,7 +22,7 @@ The target architecture is in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).
 | Step | What | State |
 |---|---|---|
 | 0 | Tools and models installed, speeds measured, design docs | ✅ Done |
-| 1 | Paper dataset, PDF ingestion and chunking, local LLM, eval metrics and judge | ✅ Building blocks done and tested |
+| 1 | Paper dataset, PDF ingestion and chunking, local LLM, eval metrics and judge | ✅ Done |
 | 1 | Pipeline integration: papers indexed, hybrid retrieval, cited answers | ✅ Done |
 | 1 | Golden test set: 40 human-written questions with verbatim evidence, reviewed | ✅ Done |
 | 1 | First measured baseline (R0 / R1m / R2) | ✅ Done |
@@ -30,7 +30,7 @@ The target architecture is in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).
 | 3 | API and web UI | Planned |
 | 4 | Write-up and presentation | Planned |
 
-Step 1 runs as waves of parallel tasks, each verified before the next starts: see [docs/STEP1_PLAN.md](docs/STEP1_PLAN.md).
+Step 1 ran as waves of parallel tasks, each verified before the next started ([docs/STEP1_PLAN.md](docs/STEP1_PLAN.md)). Its finished state is tagged `step-1`.
 
 ## Baseline results (Step 1)
 
@@ -44,7 +44,7 @@ Test split: 24 answerable questions for retrieval, 30 questions in all for answe
 
 - **Retrieval:** dense-only beats the hybrid on evidence recall@5 (paired bootstrap, 95% CI +0.007 to +0.181). No other difference is statistically clear with 24 questions. Plain RRF does not improve the top 5 on this set; Step 2 tests a reranker and other fixes.
 - **Answers (R2, local `qwen3.5:9b`):** citation validity 100%, a gold passage cited in 70.8% of answers, all 6 unanswerable questions refused, none of the 24 answerable ones refused, median end-to-end time 13 s.
-- **Judge (`gemma4:12b`):** faithfulness 0.983, correctness 0.604, 0 judge errors. The judge has not yet been checked against human labels, so only relative comparisons between configs are claimed.
+- **Judge (`gemma4:12b`):** faithfulness 0.983, correctness 0.604, 0 judge errors. The judge has not yet been checked against human labels, so only relative comparisons between configs are claimed. These scores used a 8,192-token judge context; the judge now runs at 4,096, so Step 2 re-judges this baseline before comparing.
 
 ## Setup
 
@@ -114,7 +114,7 @@ Indexing is safe to repeat: embeddings come from the disk cache (a second run co
 ## Project layout
 
 ```
-src/papertrail/
+src/
   config.js                every constant: paths, models, prices, chunking, retrieval and eval settings
   env.js, clients.js       per-provider key checks and lazy OpenAI / Qdrant clients
   types.js                 shared data shapes (JSDoc)
@@ -124,7 +124,7 @@ src/papertrail/
   prompts/                 versioned answer and judge prompts
   spendGuard.js, cache.js  spend ledger and caps; generic JSONL cache
   buildContext.js, citations.js   numbered context for the model; citation parsing and checking
-  eval/                    golden-set schema and validation, retrieval metrics, judge, generation metrics
+  eval/                    golden-set validation, metrics, judge; run.js (`eval`) and report.js (`report`)
   prepareChunks.js         the one place documents become chunks, for both retrievers
   store/qdrantStore.js     Qdrant collection setup, validation and per-paper upserts
   retrieval/               dense search, in-memory BM25, Reciprocal Rank Fusion
@@ -133,6 +133,8 @@ src/papertrail/
   (bio fixtures)           loadDocument, cleanText, chunkingDoc: the 4 sample bios for eval:bm25
 scripts/                   download-papers, ingest-stats, spend
 data/papers.manifest.json  the 20 papers (+ 3 reserves): pinned versions and checksums
+data/eval/golden.v1.json   the 40 golden questions with verbatim evidence quotes
+results/<runId>/           eval outputs: summary.json, per_question.jsonl, results.md
 test/                      unit tests
 docs/                      PRD, system design, Step 1 plan, status log
 ```
@@ -146,4 +148,4 @@ docs/                      PRD, system design, Step 1 plan, status log
 
 ## Where it started
 
-The first version of this project answered questions about 4 Wikipedia biographies in `src/docs/`, with an OpenAI model. The papers pipeline replaced it. The bios stay as a small offline fixture: `npm run eval:bm25` checks the keyword search on 12 questions about them (hit@1 7/12, hit@5 11/12) without any key or network. If you indexed that old version, its Qdrant collection `papertrail` is no longer read and can be deleted.
+The first version of this project answered questions about 4 Wikipedia biographies (now in `qdrant_demo/docs/`, next to an old Qdrant demo), with an OpenAI model. The papers pipeline replaced it. The bios stay as a small offline fixture: `npm run eval:bm25` checks the keyword search on 12 questions about them (hit@1 7/12, hit@5 11/12) without any key or network. If you indexed that old version, its Qdrant collection `papertrail` is no longer read and can be deleted.

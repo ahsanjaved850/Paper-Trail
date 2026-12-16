@@ -2,8 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {afterAll, beforeAll, describe, expect, it, vi} from "vitest";
-import {countWords, parseGolden} from "../src/papertrail/eval/goldenSchema.js";
-import {corpusPaperIds, main, validateGolden} from "../src/papertrail/eval/validateGolden.js";
+import {countWords, parseGolden} from "../src/eval/goldenSchema.js";
+import {corpusPaperIds, main, validateGolden} from "../src/eval/validateGolden.js";
 
 const RAG = "2005.11401v4";
 const SELF_RAG = "2310.11511v1";

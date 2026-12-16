@@ -4,7 +4,7 @@
 //   npm run spend            human-readable totals (overall, today, by caller, by model)
 //   npm run spend -- --json  the same summary as JSON
 
-import {formatSpendReport, summarizeSpend} from "../src/papertrail/spendGuard.js";
+import {formatSpendReport, summarizeSpend} from "../src/spendGuard.js";
 
 function main() {
     try {

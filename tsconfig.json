@@ -10,7 +10,7 @@
         "target": "es2022",
         "skipLibCheck": true
     },
-    "include": ["src", "scripts", "test"],
+    "include": ["src", "scripts", "test", "qdrant_demo"],
     "exclude": [
         "node_modules"
     ]

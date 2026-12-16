@@ -39,6 +39,8 @@ Rough judge runtime from these numbers: a judge reply of ~200–300 tokens takes
 
 ## Step 1: Ollama, PDF dataset and baseline eval
 
+**Status: ✅ done** (2026-12-16). All waves verified, and the owner checked everything in Step 1 and signed it off. Commit `1bebd11`, tag `step-1`.
+
 Run as waves of parallel tasks: [STEP1_PLAN.md](STEP1_PLAN.md).
 
 | Wave | Task | Status |
@@ -47,7 +49,7 @@ Run as waves of parallel tasks: [STEP1_PLAN.md](STEP1_PLAN.md).
 | A | A1 Dataset · A2 Embeddings + spend · A3 LLM + answer contract · A4 Eval metrics | ✅ 2026-12-15 |
 | B | B1 PDF ingest · B2 Judge + generation checks | ✅ 2026-12-16 |
 | C | C1 Integration · C2 Golden set | ✅ 2026-12-16 |
-| D | Baseline eval run | ✅ 2026-12-16 (awaiting owner check of 5 answers, then commit + tag `step-1`) |
+| D | Baseline eval run | ✅ 2026-12-16 (committed `1bebd11`, tag `step-1`) |
 
 ### Wave 0 (1.0 Foundation): done
 
@@ -115,7 +117,7 @@ Coordinator follow-ups (files no Wave C task owns): `buildContext.js` lost its d
 
 ### Wave D (baseline eval run): done (2026-12-16)
 
-New `src/papertrail/eval/run.js` (`npm run eval`) and `src/papertrail/eval/report.js` (`npm run report`). Before the first networked run, an adversarial review (3 reviewers, each checked by a verifier) found 0 high, 1 medium and 6 low issues; all 7 were fixed. The medium one: an Ollama HTTP 500 on one judge item would have aborted the judge phase without saving anything.
+New `src/eval/run.js` (`npm run eval`) and `src/eval/report.js` (`npm run report`). Before the first networked run, an adversarial review (3 reviewers, each checked by a verifier) found 0 high, 1 medium and 6 low issues; all 7 were fixed. The medium one: an Ollama HTTP 500 on one judge item would have aborted the judge phase without saving anything.
 
 - **Gate:** every invocation first runs `validateGolden()` in full mode with `minReviewed: GOLDEN_MIN_REVIEWED` (40) and refuses to start if it fails (tested: 39/40 reviewed → refused).
 - **Phases:** `retrieve` (per config), `generate` (the real `ask()`, replaying the stored retrieval through a replay Qdrant client, so only Ollama is called; the ranked list must equal the scored one), `judge` (unloads every other model first; rebuilds the exact context and checks its sha256). One model in memory at a time; each LLM phase unloads its model at the end. Gen/judge caches in `.cache/gen.jsonl` and `.cache/judge.jsonl`, keyed on model digest, rendered prompt, options, prompt version and schema. Item failures are recorded and counted; only "Ollama not reachable" or "model not pulled" stops a run. Memory pressure (kernel level, free %, swap) is sampled every 5 s during the LLM phases.
@@ -159,7 +161,8 @@ New `src/papertrail/eval/run.js` (`npm run eval`) and `src/papertrail/eval/repor
 
 ## Not done
 
-- Owner check of 5 random `per_question.jsonl` answers; then the Step 1 commit (`feat: paper corpus, Ollama generation, golden set and baseline evaluation`) and tag `step-1`.
+- Step 1 closed (2026-12-16): the owner checked 5 random `per_question.jsonl` answers (q007, q015, q022, q024, q030: all correct, citations right), then `1bebd11` was committed, tagged `step-1` and pushed.
+- Step 2 first job: re-judge R2 on test at judge `num_ctx` 4096 (see Known issues).
 - Unit tests for `eval/run.js` and `eval/report.js`: D owns no test file. The pure helpers (`percentile`, `sweepThresholds`, `pairedBootstrap`, `summarizeMemory`, `toLocalPayloads`, `planSteps`, `parseArgs`) are exported and ready for a `test/evalRun.test.js` if the owner wants one.
 - The warm re-run claim (whole eval in under 2 min at $0.00) was not timed: re-running generate/judge would overwrite the recorded memory samples of the real run.
 

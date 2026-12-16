@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
-import {arxivAbsUrl, isRefusal, parseCitations, resolveAnswer} from "../src/papertrail/citations.js";
-import {REFUSAL_SENTENCE} from "../src/papertrail/config.js";
+import {arxivAbsUrl, isRefusal, parseCitations, resolveAnswer} from "../src/citations.js";
+import {REFUSAL_SENTENCE} from "../src/config.js";
 
 /** RankedResults for a context of `n` passages. */
 function chunks(n) {

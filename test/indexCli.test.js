@@ -2,12 +2,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {openCache} from "../src/papertrail/cache.js";
-import {parseArgs, run} from "../src/papertrail/index.js";
-import {chunkIdFor, paperSearchText} from "../src/papertrail/prepareChunks.js";
-import {createOpenAIEmbeddingProvider} from "../src/papertrail/providers/embedding/openai.js";
-import {readLedger} from "../src/papertrail/spendGuard.js";
-import {collectionSpec} from "../src/papertrail/store/qdrantStore.js";
+import {openCache} from "../src/cache.js";
+import {parseArgs, run} from "../src/index.js";
+import {chunkIdFor, paperSearchText} from "../src/prepareChunks.js";
+import {createOpenAIEmbeddingProvider} from "../src/providers/embedding/openai.js";
+import {readLedger} from "../src/spendGuard.js";
+import {collectionSpec} from "../src/store/qdrantStore.js";
 import {createFakeQdrant} from "./helpers/fakeQdrant.js";
 
 const DIM = 4;

@@ -67,7 +67,7 @@ flowchart LR
 
 ## 3. Components
 
-The code lives in `src/papertrail/`, grouped by concern. Arrows point from caller to callee.
+The code lives in `src/`, grouped by concern. Arrows point from caller to callee.
 
 ```mermaid
 flowchart TB
@@ -477,7 +477,7 @@ Rules that follow from this:
 
 The code today is the hybrid RAG baseline over 4 Wikipedia biographies. The PRD steps move it to this design.
 
-| Area | Today (`src/papertrail/`) | Target | Step |
+| Area | Today (`src/`) | Target | Step |
 |---|---|---|---|
 | Corpus | 4 `.txt` bios, hard-coded in `config.js` | 20 pinned arXiv PDFs from a manifest | 1 |
 | Ingest | `loadDocument` → `cleanText` (Wikipedia rules) → `chunkingDoc` | `ingest/`: unpdf per page, PDF cleaning, paper chunker with pages and offsets | 1 |

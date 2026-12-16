@@ -221,7 +221,7 @@ The diagram shows the end state after Step 2. In Step 1 the query path is the **
 
 ### 5.2 Module plan
 
-Code lives under `src/papertrail/` (renamed from `src/basic-rag/` on 2026-12-15, D17). New subfolders group the code by concern.
+Code lives under `src/` (renamed from `src/basic-rag/` to `src/papertrail/` on 2026-12-15, D17, then flattened into `src/` on 2026-12-16). New subfolders group the code by concern.
 
 | Path | Status | Change |
 |---|---|---|
@@ -259,7 +259,7 @@ Code lives under `src/papertrail/` (renamed from `src/basic-rag/` on 2026-12-15,
 | `server/app.js`, `server/routes/*.js` | **Added** (Step 3) | HTTP API |
 | `public/index.html`, `public/app.js`, `public/style.css` | **Added** (Step 3) | Minimal chat UI |
 | `scripts/download-papers.js`, `scripts/spend.js`, `scripts/models-download.js`, `scripts/qdrant-cleanup.js` | **Added** | Dataset download, ledger total, reranker warm-up, deleting experiment collections |
-| `src/qdrant_demo/*.ts` | **Remove or exclude** | Default: delete it in Step 3, or exclude it from `tsconfig`. Owner confirms (Q8). |
+| `src/qdrant_demo/*.ts` | **Moved** | The owner moved it, with the 4 bios, to a top-level `qdrant_demo/` (2026-12-16); `tsconfig` still includes it (Q8 resolved). |
 | `test/**/*.test.js` | **Added** (Step 3; metric and spend tests can come in Step 1) | vitest |
 | `.github/workflows/ci.yml` | **Added** (Step 3) | |
 
@@ -328,7 +328,7 @@ Values come from `config.js`, and some can be overridden by environment variable
 | D14 | UI | One static `public/index.html` + vanilla ES modules, no build step | React/Vite | Minimal, nothing to maintain, enough for clickable citations | Default pending confirmation |
 | D15 | Tests | `vitest` 5.1.2 (supports Node ≥ 26) | `node:test` | Fast, familiar, good mocking | Default pending confirmation |
 | D16 | Cache store | Append-only JSONL per cache kind | `node:sqlite` (whether it is still experimental on Node 26 is UNVERIFIED) | No dependency, easy to inspect | Default pending confirmation |
-| D17 | Code location | `src/papertrail/` (renamed from `src/basic-rag/` to match the project name), with subfolders added | Keep `src/basic-rag/`; `src/rag/` | Matches the project name everywhere. | Decided (2026-12-15) |
+| D17 | Code location | `src/` (renamed from `src/basic-rag/` to `src/papertrail/`, then flattened into `src/` on 2026-12-16 at the owner's request), with subfolders added | Keep `src/basic-rag/`; `src/rag/` | Matches the project name everywhere. | Decided (2026-12-15) |
 
 ---
 
@@ -509,6 +509,8 @@ Rules for every step:
 
 ### Step 1: Ollama, PDF dataset and full baseline eval (agent, up to 4.5 h including ~1.5 h of owner time)
 
+**Status: ✅ done** (2026-12-16): signed off by the owner, commit `1bebd11`, tag `step-1`. Results in [STATUS.md](STATUS.md).
+
 **Objective:** port the existing pipeline to the paper corpus with local generation, and produce the first honest baseline numbers.
 
 **In scope (MUST):**
@@ -552,7 +554,7 @@ Rules for every step:
 | A1.11 | STRETCH: `npm run eval:canaries` | Canary detection rate printed and saved |
 | A1.12 | `npm run typecheck` and `npm run eval:bm25` | Both exit 0; `typescript` appears in `package.json` devDependencies |
 | A1.13 | `npm run spend` | Total so far ≤ $0.05, including query embeddings |
-| A1.14 | `grep -n 'tuned on dev' src/papertrail/config.js` | Matches for both `BM25_MIN_SCORE` and `DENSE_SCORE_THRESHOLD` |
+| A1.14 | `grep -n 'tuned on dev' src/config.js` | Matches for both `BM25_MIN_SCORE` and `DENSE_SCORE_THRESHOLD` |
 
 **Verification:** the owner runs A1.1–A1.14, opens 5 random `per_question.jsonl` answers to check that the citations point at the right passages, and confirms `git status` shows no PDFs, text files or `.env`.
 
@@ -593,7 +595,7 @@ Rules for every step:
 | A2.5 | R3 generation and judge | Faithfulness, correctness, refusal rates and latency p50/p95 are present |
 | A2.6 | Reranker latency | p50 for 20 passages recorded (expected ~1.5 s) |
 | A2.7 | Collections in Qdrant | ≤ 6; `npm run qdrant:cleanup -- --dry-run` lists the extras |
-| A2.8 | `grep -n 'tuned on dev' src/papertrail/config.js` | Also matches `RERANK_MIN_SCORE` |
+| A2.8 | `grep -n 'tuned on dev' src/config.js` | Also matches `RERANK_MIN_SCORE` |
 | A2.9 | `npm run typecheck`, `npm run eval:bm25` | exit 0 |
 | A2.10 | `npm run spend` | Total for the day so far ≤ $0.10 (≤ $0.20 if E1 ran) |
 
@@ -616,7 +618,7 @@ Rules for every step:
 - vitest tests for: `normalizeText`, `cleanPdfText`, `chunkPaper` (offsets, pages, determinism); `prepareChunks`, sparse encoder, `rrf`; citation parser and validator; spend estimator, guard (including unknown-model refusal) and ledger (every `embed()` call appends); retrieval metrics (toy rankings with hand-computed values); deterministic generation checks; golden schema validation; API routes via `app.inject()` with mocked providers.
 - Ollama, OpenAI, Qdrant and the reranker are **mocked** in unit tests. Integration tests are skipped unless `RUN_INTEGRATION=1`.
 - `.github/workflows/ci.yml`: on push and pull_request, `actions/setup-node` (Node 26), then `npm ci`, `npm run typecheck`, `npm test`, `npm run eval:validate -- --schema-only` and `npm run eval:bm25`. No secrets, no network models.
-- `src/qdrant_demo` deleted or excluded from `tsconfig` (Q8).
+- ~~`src/qdrant_demo` deleted or excluded from `tsconfig` (Q8).~~ Done: moved to `qdrant_demo/` (2026-12-16).
 
 **SHOULD:** none.
 
@@ -811,7 +813,7 @@ Prices come from config (`EMBED_PRICE_PER_1M_USD`). If OpenAI changes a price, u
 | Q5 | Keep appendices? | Keep appendices, drop references | Body only | Step 1 |
 | Q6 | Golden set size today | 40 hand-written (dev 10 / test 30); stretch to 60 (dev 12 / test 48) | — | Step 1 |
 | Q7 | Add a Qdrant keep-alive cron (GitHub Actions, needs a repo secret)? | Not today; decide before deployment | Yes now | Before deployment |
-| Q8 | `src/qdrant_demo` | Delete it (git history keeps it after Step 0) | Exclude it from `tsconfig`; move it to `examples/` | Step 3 |
+| Q8 | ~~`src/qdrant_demo`~~ **Resolved** (2026-12-16): moved to a top-level `qdrant_demo/` with the bios | Delete it (git history keeps it after Step 0) | Exclude it from `tsconfig`; move it to `examples/` | Step 3 |
 | Q9 | Public demo corpus | Snippets + arXiv links, **and** restrict to the CC BY / CC0 subset | Snippets only | Before deployment |
 | Q10 | ~~Rename the code folder?~~ **Resolved:** renamed `src/basic-rag/` → `src/papertrail/` on 2026-12-15 (D17). | — | — | Done |
 | Q11 | Make the repo public? | After Step 4 review | Earlier | Step 4 |

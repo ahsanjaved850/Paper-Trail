@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import {describe, expect, it} from "vitest";
-import {MAX_CHUNK_CHARS, MIN_CHUNK_CHARS, PDF_DIR} from "../src/papertrail/config.js";
-import {chunkPaper, detectHeadings, isNextNumber, sectionPaths} from "../src/papertrail/ingest/chunkPaper.js";
-import {cleanPdfText} from "../src/papertrail/ingest/cleanPdfText.js";
-import {loadPapers, pdfPathFor} from "../src/papertrail/ingest/manifest.js";
+import {MAX_CHUNK_CHARS, MIN_CHUNK_CHARS, PDF_DIR} from "../src/config.js";
+import {chunkPaper, detectHeadings, isNextNumber, sectionPaths} from "../src/ingest/chunkPaper.js";
+import {cleanPdfText} from "../src/ingest/cleanPdfText.js";
+import {loadPapers, pdfPathFor} from "../src/ingest/manifest.js";
 
 /** A sentence of ~100 chars; repeat it to build paragraphs of a known size. */
 const S = "Dense retrievers map questions and passages into one vector space and rank them by inner product. ";
@@ -277,7 +277,7 @@ const havePdfs = papers.every((p) => fs.existsSync(pdfPathFor(p, PDF_DIR)));
 
 describe.skipIf(!havePdfs)("real PDFs: all 20 papers", () => {
     it("K2/K3 hold on every chunk and the A1.2 targets are met", async () => {
-        const {loadPdf} = await import("../src/papertrail/ingest/loadPdf.js");
+        const {loadPdf} = await import("../src/ingest/loadPdf.js");
         let total = 0;
         let outOfRange = 0;
         let withSection = 0;

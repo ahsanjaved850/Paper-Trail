@@ -37,11 +37,11 @@ import {
     MANIFEST_PATH,
     PDF_DIR,
     PROJECT_ROOT,
-} from "../src/papertrail/config.js";
-import {loadManifest, loadPapers, paperId, pdfPathFor, writeManifest} from "../src/papertrail/ingest/manifest.js";
+} from "../src/config.js";
+import {loadManifest, loadPapers, paperId, pdfPathFor, writeManifest} from "../src/ingest/manifest.js";
 
-/** @typedef {import("../src/papertrail/types.js").Paper} Paper */
-/** @typedef {import("../src/papertrail/ingest/manifest.js").Manifest} Manifest */
+/** @typedef {import("../src/types.js").Paper} Paper */
+/** @typedef {import("../src/ingest/manifest.js").Manifest} Manifest */
 
 // Local names for the config values used below.
 const REQUEST_TIMEOUT_MS = DOWNLOAD_TIMEOUT_MS;

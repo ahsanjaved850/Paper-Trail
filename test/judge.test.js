@@ -1,8 +1,8 @@
 import {describe, expect, it, vi} from "vitest";
 import {z} from "zod";
-import {CHAT_MODEL, JUDGE_MODEL, JUDGE_OPTIONS, JUDGE_PROMPT_VERSION} from "../src/papertrail/config.js";
-import {LLM_INVALID_JSON, LLM_TIMEOUT} from "../src/papertrail/providers/llm/index.js";
-import {createOllamaProvider} from "../src/papertrail/providers/llm/ollama.js";
+import {CHAT_MODEL, JUDGE_MODEL, JUDGE_OPTIONS, JUDGE_PROMPT_VERSION} from "../src/config.js";
+import {LLM_INVALID_JSON, LLM_TIMEOUT} from "../src/providers/llm/index.js";
+import {createOllamaProvider} from "../src/providers/llm/ollama.js";
 import {
     FAITHFULNESS_SYSTEM_PROMPT,
     FaithfulnessSchema,
@@ -11,10 +11,10 @@ import {
     buildFaithfulnessRequest,
     correctnessSchema,
     correctnessSystemPrompt,
-} from "../src/papertrail/prompts/judge.v1.js";
-import {callJudge, judgeFaithfulness, scoreFaithfulness} from "../src/papertrail/eval/judge/faithfulness.js";
-import {judgeCorrectness, scoreCorrectness} from "../src/papertrail/eval/judge/correctness.js";
-import {buildContext} from "../src/papertrail/buildContext.js";
+} from "../src/prompts/judge.v1.js";
+import {callJudge, judgeFaithfulness, scoreFaithfulness} from "../src/eval/judge/faithfulness.js";
+import {judgeCorrectness, scoreCorrectness} from "../src/eval/judge/correctness.js";
+import {buildContext} from "../src/buildContext.js";
 
 // Unit tests mock the LLM provider. The last block calls the real local judge model and runs only with
 // RUN_INTEGRATION=1 (free: local Ollama, no network).

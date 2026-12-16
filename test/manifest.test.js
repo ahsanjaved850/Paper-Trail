@@ -25,7 +25,7 @@ import {
     DOWNLOAD_MIN_DELAY_MS,
     DOWNLOAD_USER_AGENT,
     MANIFEST_PATH,
-} from "../src/papertrail/config.js";
+} from "../src/config.js";
 import {
     findPaper,
     loadManifest,
@@ -35,7 +35,7 @@ import {
     pdfPathFor,
     serializeManifest,
     writeManifest,
-} from "../src/papertrail/ingest/manifest.js";
+} from "../src/ingest/manifest.js";
 
 // All offline: the download tests use a fake fetch, a fake clock and a fake page counter.
 

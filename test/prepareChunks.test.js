@@ -3,10 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import {createHash} from "node:crypto";
 import {describe, expect, it} from "vitest";
-import {CHUNKER, DOCUMENTS, PDF_DIR} from "../src/papertrail/config.js";
-import {cleanPdfText} from "../src/papertrail/ingest/cleanPdfText.js";
-import {loadPapers, pdfPathFor} from "../src/papertrail/ingest/manifest.js";
-import {loadDocument} from "../src/papertrail/loadDocument.js";
+import {CHUNKER, DOCUMENTS, PDF_DIR} from "../src/config.js";
+import {cleanPdfText} from "../src/ingest/cleanPdfText.js";
+import {loadPapers, pdfPathFor} from "../src/ingest/manifest.js";
+import {loadDocument} from "../src/loadDocument.js";
 import {removeStaleOutputs} from "../scripts/ingest-stats.js";
 import {
     chunkIdFor,
@@ -15,7 +15,7 @@ import {
     prepareChunks,
     preparePaperChunks,
     SUPPORTED_CHUNKERS,
-} from "../src/papertrail/prepareChunks.js";
+} from "../src/prepareChunks.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PAYLOAD_KEYS = ["chunkId", "paperId", "arxivId", "title", "year", "section", "pageStart", "pageEnd", "charStart", "charEnd", "text", "chunkerVersion"];

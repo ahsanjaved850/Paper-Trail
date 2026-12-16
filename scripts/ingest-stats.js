@@ -16,13 +16,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {CHUNKER, CHUNKS_DIR, EMBEDDING_MODEL, MAX_CHUNK_CHARS, MIN_CHUNK_CHARS, PDF_DIR, TEXT_DIR} from "../src/papertrail/config.js";
-import {findPaper, loadManifest, loadPapers, paperId} from "../src/papertrail/ingest/manifest.js";
-import {loadPaperChunks} from "../src/papertrail/prepareChunks.js";
-import {createOpenAIEmbeddingProvider} from "../src/papertrail/providers/embedding/openai.js";
+import {CHUNKER, CHUNKS_DIR, EMBEDDING_MODEL, MAX_CHUNK_CHARS, MIN_CHUNK_CHARS, PDF_DIR, TEXT_DIR} from "../src/config.js";
+import {findPaper, loadManifest, loadPapers, paperId} from "../src/ingest/manifest.js";
+import {loadPaperChunks} from "../src/prepareChunks.js";
+import {createOpenAIEmbeddingProvider} from "../src/providers/embedding/openai.js";
 
-/** @typedef {import("../src/papertrail/types.js").Paper} Paper */
-/** @typedef {import("../src/papertrail/types.js").PreparedChunk} PreparedChunk */
+/** @typedef {import("../src/types.js").Paper} Paper */
+/** @typedef {import("../src/types.js").PreparedChunk} PreparedChunk */
 
 /** Step 1 ingest acceptance targets (STEP1_PLAN B1 check, PRD A1.2). */
 export const INGEST_TARGETS = Object.freeze({

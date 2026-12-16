@@ -7,12 +7,12 @@ import {
     createOllamaProvider,
     fetchWithTimeout,
     resolveFormat,
-} from "../src/papertrail/providers/llm/ollama.js";
-import {createLLMProvider} from "../src/papertrail/providers/llm/index.js";
-import {CHAT_MODEL, LLM_OPTIONS, ANSWER_PROMPT_VERSION} from "../src/papertrail/config.js";
-import {AnswerSchema, PROMPT_VERSION, SYSTEM_PROMPT, buildAnswerRequest} from "../src/papertrail/prompts/answer.v1.js";
-import {buildContext} from "../src/papertrail/buildContext.js";
-import {resolveAnswer} from "../src/papertrail/citations.js";
+} from "../src/providers/llm/ollama.js";
+import {createLLMProvider} from "../src/providers/llm/index.js";
+import {CHAT_MODEL, LLM_OPTIONS, ANSWER_PROMPT_VERSION} from "../src/config.js";
+import {AnswerSchema, PROMPT_VERSION, SYSTEM_PROMPT, buildAnswerRequest} from "../src/prompts/answer.v1.js";
+import {buildContext} from "../src/buildContext.js";
+import {resolveAnswer} from "../src/citations.js";
 
 // Unit tests mock the Ollama client. The last block calls the real local server and runs only with
 // RUN_INTEGRATION=1 (free: local Ollama, no network).
@@ -248,7 +248,7 @@ describe("answer prompt v1", () => {
 //   RUN_INTEGRATION=1 npx vitest run test/ollama.test.js
 // ---------------------------------------------------------------------------------------------------------
 describe.skipIf(!process.env.RUN_INTEGRATION)("real Ollama (RUN_INTEGRATION=1)", () => {
-    /** @type {import("../src/papertrail/types.js").RankedResult[]} */
+    /** @type {import("../src/types.js").RankedResult[]} */
     const chunks = [
         {
             chunkId: "c1", score: 0.61, source: "rrf",

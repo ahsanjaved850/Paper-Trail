@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import {describe, expect, it} from "vitest";
-import {PDF_DIR} from "../src/papertrail/config.js";
+import {PDF_DIR} from "../src/config.js";
 import {
     ARXIV_STAMP,
     buildVocabulary,
@@ -10,9 +10,9 @@ import {
     isAppendixStart,
     pageOf,
     pageSpan,
-} from "../src/papertrail/ingest/cleanPdfText.js";
-import {normalizeText} from "../src/papertrail/ingest/normalizeText.js";
-import {loadPapers, pdfPathFor} from "../src/papertrail/ingest/manifest.js";
+} from "../src/ingest/cleanPdfText.js";
+import {normalizeText} from "../src/ingest/normalizeText.js";
+import {loadPapers, pdfPathFor} from "../src/ingest/manifest.js";
 
 // Offline unit tests on synthetic pages shaped like unpdf output: one line per text row, no blank lines.
 // A last block runs on one real PDF when data/pdfs/ is present (it is gitignored, so CI skips it).
@@ -366,7 +366,7 @@ const selfRagPdf = selfRag ? pdfPathFor(selfRag, PDF_DIR) : "";
 
 describe.skipIf(!fs.existsSync(selfRagPdf))("real PDF: Self-RAG (2310.11511v1)", () => {
     it("removes stamp, headers and references and keeps the appendix", async () => {
-        const {loadPdf} = await import("../src/papertrail/ingest/loadPdf.js");
+        const {loadPdf} = await import("../src/ingest/loadPdf.js");
         const {pages} = await loadPdf(selfRagPdf);
         expect(pages).toHaveLength(selfRag.pages);
         const out = cleanPdfText(pages, {paperId: "2310.11511v1"});

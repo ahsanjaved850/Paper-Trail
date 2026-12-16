@@ -30,7 +30,7 @@ export function priceFor(model, prices = EMBED_PRICE_PER_1M_USD) {
     if (typeof price !== "number" || !Number.isFinite(price) || price < 0) {
         const known = Object.keys(prices).join(", ") || "none";
         throw new Error(
-            `Spend guard: no price for embedding model "${model}" in EMBED_PRICE_PER_1M_USD (src/papertrail/config.js). ` +
+            `Spend guard: no price for embedding model "${model}" in EMBED_PRICE_PER_1M_USD (src/config.js). ` +
             `Add its price per 1M tokens there before using it; an unknown model is refused, never estimated as $0. ` +
             `Priced models: ${known}.`
         );
