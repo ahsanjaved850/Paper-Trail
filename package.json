@@ -19,6 +19,8 @@
     "eval:validate": "node src/eval/validateGolden.js",
     "eval": "node src/eval/run.js",
     "report": "node src/eval/report.js",
+    "report:readme": "node scripts/readme-report.js",
+    "check:numbers": "node scripts/check-numbers.js",
     "eval:bm25": "node src/eval/bm25Eval.js",
     "eval:ablation": "node src/eval/ablation.js",
     "eval:spotcheck": "node src/eval/spotcheck.js",

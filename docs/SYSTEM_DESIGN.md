@@ -570,23 +570,34 @@ Rules that follow from this:
 
 ## 13. Current state vs target
 
-The code today is the hybrid RAG baseline over 4 Wikipedia biographies. The PRD steps move it to this design.
+State on 2026-12-16, after Step 3: Steps 1-3 are built. Step 4 adds documentation and two README tooling scripts (`report:readme`, `check:numbers`), with no pipeline change.
 
-| Area | Today (`src/`) | Target | Step |
+| Area | Built (Steps 1-3) | Still target only / not built | Step |
 |---|---|---|---|
-| Corpus | 4 `.txt` bios, hard-coded in `config.js` | 20 pinned arXiv PDFs from a manifest | 1 |
-| Ingest | `loadDocument` → `cleanText` (Wikipedia rules) → `chunkingDoc` | `ingest/`: unpdf per page, PDF cleaning, paper chunker with pages and offsets | 1 |
-| Chunk ids | sha256 of `filePath` + index | sha256 of `paperId` + chunker version + text; delete-by-paper before upsert | 1 |
-| Citations | File path + "paragraph N" | Paper, section, page; validated `[n]` | 1 |
-| Answer model | OpenAI Responses API (`gpt-6-luna`, paid) | Ollama `qwen3.5:9b-q4_K_M` behind `LLMProvider` | 1 |
-| Embeddings | `createEmbeddings.js`, batches of 100, no ledger | `EmbeddingProvider` with token count, cache, ledger, spend guard | 1 |
-| Retrieval | Dense (Qdrant) + in-memory BM25 → app-side RRF → top 5 | Configs R0–R4; native Qdrant hybrid + reranker as the default | 1–2 |
-| Collection | One unnamed dense vector, `papertrail` | Named `dense` + `sparse` vectors, validated, versioned name | 1–2 |
-| Eval | `bm25Eval.js`: 12 questions, BM25 only | Golden set, retrieval and judged answer metrics, bootstrap CIs, ablation table | 1–2 |
-| Interface | `npm run query` with a hard-coded question | `npm run ask`, Fastify API, browser UI | 1, 3 |
-| Tests and CI | None | vitest (≥ 40 tests, offline), GitHub Actions | 3 |
+| Corpus | 20 pinned arXiv papers from `data/papers.manifest.json`; `npm run data:download` fetches the PDFs (gitignored) | PDF upload in the UI | 1 |
+| Ingest | `ingest/`: unpdf text per page → `cleanPdfText` → `chunkPaper` (`section_v1`, page spans and char offsets); 1,091 chunks | CH2/CH3 fixed-size chunkers (stretch) | 1 |
+| Chunk ids | UUID-formatted sha256 of `paperId` + chunker version + text (`prepareChunks.js`); per-paper delete before upsert | Nothing | 1 |
+| Citations | Paper, section and pages per `[n]`; numbers outside the context are stripped and counted (`citations.js`) | Nothing | 1 |
+| Answer model | Ollama `qwen3.5:9b-q4_K_M` behind `LLMProvider` (`providers/llm/`) | Nothing | 1 |
+| Embeddings | OpenAI `text-embedding-3-small` behind `EmbeddingProvider`: token count, JSONL cache, spend ledger, spend guard | `-large` embeddings (stretch, Q3 open) | 1 |
+| Retrieval | Configs R0, R1m, R2, R1q, R2n, R2-t, R3, R4 in `pipeline.js`. Default R3: native Qdrant hybrid (dense + sparse prefetch, server-side RRF k = 60), then `Xenova/bge-reranker-base` q8 on the fused top 20, `RERANK_MIN_SCORE` -1.45, top 5 to the LLM | Nothing | 1-2 |
+| Collections | `rag_papers__te3s_1536__section_v1__dense` (named `dense` vector) and `rag_papers__te3s_1536__section_v1__hybrid` (`dense` + `sparse`, IDF modifier); model, dim and chunker checked on every reuse | Nothing | 1-2 |
+| Eval | Golden set v1, 40 owner-approved questions (dev and test splits); retrieval metrics, judged faithfulness and correctness (`gemma4:12b-it-qat`), paired-bootstrap CIs, ablation table in `results/ablation-2026-12-16/` | The judge is not yet validated against human labels (J7) or canary answers (J6) | 1-2 |
+| Interface | `npm run ask`; Fastify API with 4 routes (`POST /api/ask`, `GET /api/chunks/:id`, `GET /api/configs`, `GET /healthz`); web page in `public/` where each `[n]` opens the cited passage | Streaming answers (SSE, stretch) | 1, 3 |
+| Tests and CI | vitest, offline by default: 902 passed, 7 skipped; 226/226 with `RUN_INTEGRATION=1` (STATUS, Step 3 Wave A). GitHub Actions on every push and pull request: `npm ci`, typecheck, tests, `eval:validate -- --schema-only`, `eval:bm25` | Coverage report (stretch) | 3 |
+| Observability | One pino `info` line per ask (`msg: "ask"`): traceId, config, timings, tokens, refusal, models; secrets redacted; no hostname; the question only when `LOG_QUESTIONS=true` | Latency pass output file (`results/latency-<date>.json`) | 3 |
+| Deployment | Not built. Local only: the API listens on `127.0.0.1:3000` by default, with no auth and no CORS | Public deployment (see "Public deployment" below) | Out of scope |
 
-Rules that already hold and must keep holding: one `prepareChunks()` feeds every retriever; `searchText` carries the title–section prefix; paths come from `import.meta.url`; env and clients are lazy; constants live in `config.js`.
+Still target only:
+
+- **PDF upload.** The page answers over the fixed 20 papers. Whether the UI ever takes uploads is an open question (CLAUDE.md "Open").
+- **Public deployment.** It needs the corpus licensing choice (PRD §7.4), the Qdrant keep-alive decision (Q7), binding to `0.0.0.0` behind a reverse proxy, rate limiting, and a host that can reach an LLM.
+- **Human validation of the judge (J7).** The owner chose to skip the labels, so judge scores support relative comparisons between configs only. No canary test (J6) either.
+- **The dedicated latency pass** (PRD §10.1). It was not run. The latencies in `results/` come from eval runs, not from this pass.
+- **Stretch items not built:** CH2/CH3 chunkers, `text-embedding-3-large`, the R3-x reranker and S-B server-side BM25 rows, generation and judge for R0 and R4, a 60-question golden set, ESLint + Prettier (full list in STATUS "Not done").
+- **TypeScript migration** (out of scope).
+
+Rules that hold today and must keep holding: one chunk list from `loadPaperChunks()` feeds every retriever, and RRF matches by `chunkId`; `searchText` carries the title-section prefix; paths come from `import.meta.url`; env and clients are lazy; constants live in `config.js`; thresholds are tuned on dev only, never on test.
 
 ---
 
